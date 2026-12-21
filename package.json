@@ -32,6 +32,7 @@
     "@angular/platform-browser": "^20.3.0",
     "@angular/router": "^20.3.0",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "pdfjs-dist": "^4.10.38",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",

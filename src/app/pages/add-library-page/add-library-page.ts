@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LibraryService } from '../../library';
 import { FileFormat, ReadingDirection, SeriesDto } from '../../library.types';
@@ -12,6 +12,7 @@ interface DraftTitle {
   volume_number: number | null;
   reading_direction: ReadingDirection;
   series_name: string;
+  position: number;
 }
 
 interface DraftGroup {
@@ -29,7 +30,8 @@ function toDrafts(seriesList: SeriesDto[]): DraftTitle[] {
       display_title: t.display_title,
       volume_number: t.volume_number,
       reading_direction: t.reading_direction,
-      series_name: serie.name
+      series_name: serie.name,
+      position: t.position
     }))
   );
 }
@@ -40,12 +42,13 @@ function toDrafts(seriesList: SeriesDto[]): DraftTitle[] {
   templateUrl: './add-library-page.html',
   styleUrl: './add-library-page.css'
 })
-export class AddLibraryPage {
+export class AddLibraryPage implements OnInit {
   private readonly library = inject(LibraryService);
   private readonly router = inject(Router);
 
-  protected readonly rootPath = signal(String.raw`C:\library\comics`);
+  protected readonly roots = signal<string[]>([]);
   protected readonly drafts = signal<DraftTitle[]>([]);
+  protected readonly covers = signal<Record<string, string>>({});
   protected readonly scanning = signal(false);
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -62,27 +65,33 @@ export class AddLibraryPage {
       .sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()))
       .map(([name, titles]) => ({
         name,
-        titles: [...titles].sort((a, b) => {
-          if (a.volume_number != null && b.volume_number != null) {
-            return a.volume_number - b.volume_number;
-          }
-          if (a.volume_number != null) return -1;
-          if (b.volume_number != null) return 1;
-          return a.original_filename.localeCompare(b.original_filename);
-        })
+        titles: [...titles].sort((a, b) => a.position - b.position)
       }));
   });
 
-  setRootPath(value: string): void {
-    this.rootPath.set(value);
+  async ngOnInit(): Promise<void> {
+    this.roots.set(await this.library.loadRoots());
   }
 
-  async scan(): Promise<void> {
+  async addRootViaDialog(): Promise<void> {
+    const path = await this.library.pickFolder();
+    if (!path) return;
+    await this.library.addRoot(path);
+    this.roots.set(await this.library.loadRoots());
+  }
+
+  async removeRootClick(path: string): Promise<void> {
+    await this.library.removeRoot(path);
+    this.roots.set(await this.library.loadRoots());
+  }
+
+  async scan(rootPath: string): Promise<void> {
     this.scanning.set(true);
     this.error.set(null);
     try {
-      const result = await this.library.scan(this.rootPath());
+      const result = await this.library.scan(rootPath);
       this.drafts.set(toDrafts(result));
+      this.covers.set({});
       this.scanned.set(true);
     } catch (err) {
       this.error.set(String(err));
@@ -97,6 +106,11 @@ export class AddLibraryPage {
     this.drafts.update((all) =>
       all.map((d) => (d.series_name === oldName ? { ...d, series_name: trimmed } : d))
     );
+    this.covers.update((all) => {
+      if (!(oldName in all)) return all;
+      const { [oldName]: cover, ...rest } = all;
+      return { ...rest, [trimmed]: cover };
+    });
   }
 
   moveTitle(titleId: string, newSeriesName: string): void {
@@ -119,6 +133,39 @@ export class AddLibraryPage {
     );
   }
 
+  moveUp(group: DraftGroup, index: number): void {
+    this.swapPositions(group, index, index - 1);
+  }
+
+  moveDown(group: DraftGroup, index: number): void {
+    this.swapPositions(group, index, index + 1);
+  }
+
+  private swapPositions(group: DraftGroup, a: number, b: number): void {
+    if (a < 0 || b < 0 || a >= group.titles.length || b >= group.titles.length) return;
+    const idA = group.titles[a].id;
+    const idB = group.titles[b].id;
+    const posA = group.titles[a].position;
+    const posB = group.titles[b].position;
+    this.drafts.update((all) =>
+      all.map((d) => {
+        if (d.id === idA) return { ...d, position: posB };
+        if (d.id === idB) return { ...d, position: posA };
+        return d;
+      })
+    );
+  }
+
+  setCoverUrl(seriesName: string, url: string): void {
+    this.covers.update((all) => ({ ...all, [seriesName]: url.trim() }));
+  }
+
+  async pickCoverFile(seriesName: string): Promise<void> {
+    const path = await this.library.pickImageFile();
+    if (!path) return;
+    this.covers.update((all) => ({ ...all, [seriesName]: path }));
+  }
+
   async confirmAndSave(): Promise<void> {
     this.saving.set(true);
     this.error.set(null);
@@ -127,7 +174,8 @@ export class AddLibraryPage {
         id: group.name,
         name: group.name,
         display_order: index,
-        titles: group.titles.map((t) => ({
+        cover: this.covers()[group.name] || undefined,
+        titles: group.titles.map((t, titleIndex) => ({
           id: t.id,
           series_id: group.name,
           file_path: t.file_path,
@@ -135,7 +183,8 @@ export class AddLibraryPage {
           original_filename: t.original_filename,
           display_title: t.display_title,
           volume_number: t.volume_number,
-          reading_direction: t.reading_direction
+          reading_direction: t.reading_direction,
+          position: titleIndex
         }))
       }));
       await this.library.save(seriesList);

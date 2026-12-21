@@ -21,4 +21,8 @@ pub struct Title {
     pub display_title: String,
     pub volume_number: Option<u32>,
     pub reading_direction: ReadingDirection,
+    /// Orden definitivo dentro de la serie — lo decide el usuario en la
+    /// pantalla de confirmación (reordenar a mano), no es el mismo
+    /// campo que `volume_number` (que es solo una pista detectada).
+    pub position: u32,
 }

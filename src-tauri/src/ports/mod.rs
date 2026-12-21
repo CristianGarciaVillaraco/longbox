@@ -18,8 +18,17 @@ pub trait ArchiveReader {
 pub trait LibraryRepository {
     fn save_series(&self, series: &Series, titles: &[Title]) -> Result<(), String>;
     fn load_series(&self) -> Result<Vec<Series>, String>;
-    fn load_library(&self) -> Result<Vec<(Series, Vec<Title>)>, String>;
+    /// Biblioteca completa con el progreso de cada título (join con
+    /// `progress`) — es lo que necesita la vista de catálogo para pintar
+    /// el porcentaje leído y decidir por dónde continuar.
+    fn load_library(&self) -> Result<Vec<(Series, Vec<(Title, Option<Progress>)>)>, String>;
     fn load_title(&self, title_id: &str) -> Result<Option<Title>, String>;
+    fn set_series_cover(&self, series_id: &str, cover: Option<String>) -> Result<(), String>;
     fn save_progress(&self, progress: &Progress) -> Result<(), String>;
     fn load_progress(&self, title_id: &str) -> Result<Option<Progress>, String>;
+
+    /// Carpetas raíz configuradas donde el usuario guarda sus cómics/mangas.
+    fn load_roots(&self) -> Result<Vec<String>, String>;
+    fn add_root(&self, path: &str) -> Result<(), String>;
+    fn remove_root(&self, path: &str) -> Result<(), String>;
 }

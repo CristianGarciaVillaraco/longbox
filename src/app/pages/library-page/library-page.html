@@ -12,25 +12,39 @@
     <p class="error">{{ library.error() }}</p>
   }
 
-  @if (!library.loading() && library.library().length === 0) {
+  @if (!library.loading() && cards().length === 0) {
     <p class="empty">
       Todavía no hay nada guardado. <a routerLink="/add">Añade una carpeta</a> para empezar.
     </p>
   }
 
-  @for (serie of library.library(); track serie.id) {
-    <section class="series">
-      <h3>{{ serie.name }} ({{ serie.titles.length }})</h3>
-      <ul>
-        @for (t of serie.titles; track t.id) {
-          <li>
-            <a [routerLink]="['/read', t.id]">
-              {{ t.display_title }}
-              <span class="meta">[{{ t.file_format }}] vol={{ t.volume_number }}</span>
-            </a>
-          </li>
-        }
-      </ul>
-    </section>
-  }
+  <div class="catalog">
+    @for (card of cards(); track card.series.id) {
+      <div class="card">
+        <button
+          type="button"
+          class="cover-button"
+          [style.--hue]="card.hue"
+          (click)="openSeries(card.series.id)"
+        >
+          <div class="cover" [style.--fraction]="card.fractionPercent + '%'">
+            @if (card.coverSrc) {
+              <img class="cover-img grayscale" [src]="card.coverSrc" alt="" />
+              <img class="cover-img color" [src]="card.coverSrc" alt="" />
+            } @else {
+              <div class="cover-placeholder">{{ card.series.name }}</div>
+            }
+          </div>
+          @if (card.fractionPercent > 0) {
+            <span class="percent-badge">{{ card.fractionPercent }}%</span>
+          }
+        </button>
+        <div class="card-footer">
+          <span class="name">{{ card.series.name }}</span>
+          <span class="count">{{ card.titleCount }}</span>
+          <a class="manage" [routerLink]="['/series', card.series.id]" title="Gestionar">⚙</a>
+        </div>
+      </div>
+    }
+  </div>
 </div>

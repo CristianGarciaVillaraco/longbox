@@ -17,8 +17,8 @@ test('escanea, confirma y guarda una carpeta real agrupada por carpeta inmediata
 
   const app = await LibraryRobot.connect();
   await app.gotoAdd();
-  await app.setRootPath(root);
-  await app.clickScan();
+  await app.addRootDirectly(root);
+  await app.scanRoot(root);
 
   await expect(app.seriesNameInputs()).toHaveValue(seriesName);
   await expect(app.titleRows()).toHaveCount(2);
@@ -26,7 +26,7 @@ test('escanea, confirma y guarda una carpeta real agrupada por carpeta inmediata
   await app.clickConfirmAndSave();
 
   // Guardar navega de vuelta a la biblioteca y debe verse ya persistido.
-  await expect(app.seriesHeadingsOnLibraryPage().filter({ hasText: seriesName })).toContainText(
-    `${seriesName} (2)`
-  );
+  await expect(
+    app.seriesHeadingsOnLibraryPage().filter({ hasText: seriesName })
+  ).toHaveText(seriesName);
 });

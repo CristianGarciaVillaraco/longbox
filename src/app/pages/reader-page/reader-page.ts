@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -69,9 +69,13 @@ export class ReaderPage implements OnInit {
       if (title.file_format === 'pdf') {
         // Servido vía el protocolo de asset de Tauri (peticiones por rango),
         // no copiado entero a través del puente IPC — los escaneos reales
-        // pueden pesar decenas o cientos de MB.
+        // pueden pesar decenas o cientos de MB. Las peticiones por rango
+        // fallan de forma intermitente ("Invalid PDF structure") cuando se
+        // navega aquí justo después de otra actividad de IPC pesada
+        // (guardar/cargar la biblioteca); un archivo igual de válido carga
+        // bien segundos después, así que se reintenta en vez de fallar.
         const url = convertFileSrc(title.file_path);
-        this.pdfDoc = await pdfjsLib.getDocument({ url }).promise;
+        this.pdfDoc = await this.loadPdfWithRetries(url);
         this.totalPages.set(this.pdfDoc.numPages);
       } else {
         this.pageNames = await this.library.listPages(title.file_path);
@@ -89,6 +93,43 @@ export class ReaderPage implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ArrowRight') {
+      void this.advance(1);
+    } else if (event.key === 'ArrowLeft') {
+      void this.advance(-1);
+    }
+  }
+
+  /** Click en la mitad derecha de la página avanza, en la izquierda retrocede
+   *  (ajustado si la lectura es manga, derecha→izquierda). */
+  onPageClick(event: MouseEvent): void {
+    const target = event.currentTarget as HTMLElement;
+    const rect = target.getBoundingClientRect();
+    const clickedRight = event.clientX - rect.left > rect.width / 2;
+    void this.advance(clickedRight ? 1 : -1);
+  }
+
+  async advance(direction: 1 | -1): Promise<void> {
+    const rtl = this.title()?.reading_direction === 'rtl';
+    const step = rtl ? -direction : direction;
+    await this.goTo(this.currentPage() + step);
+  }
+
+  private async loadPdfWithRetries(url: string, attempts = 3): Promise<PDFDocumentProxy> {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        return await pdfjsLib.getDocument({ url }).promise;
+      } catch (err) {
+        lastError = err;
+        await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
+      }
+    }
+    throw lastError;
   }
 
   async goTo(page: number): Promise<void> {

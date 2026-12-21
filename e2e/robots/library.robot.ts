@@ -12,15 +12,31 @@ export class LibraryRobot {
 
   async gotoAdd(): Promise<void> {
     await this.page.getByRole('link', { name: 'Añadir biblioteca' }).click();
-    await this.page.locator('input[type="text"]').waitFor();
+    await this.page.locator('.roots').waitFor();
   }
 
-  async setRootPath(path: string): Promise<void> {
-    await this.page.locator('.scan-form input[type="text"]').fill(path);
+  /**
+   * El selector real de carpeta es un diálogo nativo de Windows que
+   * Playwright no puede manejar — para e2e, se registra la carpeta
+   * llamando directamente al puente de Tauri (lo mismo que haría el
+   * diálogo tras elegir una ruta).
+   */
+  async addRootDirectly(path: string): Promise<void> {
+    await this.page.evaluate(async (p) => {
+      const bridge = (window as unknown as { __TAURI_INTERNALS__: { invoke: Function } })
+        .__TAURI_INTERNALS__;
+      await bridge.invoke('add_root', { path: p });
+    }, path);
+    // Nada de page.reload(): sobre el protocolo custom de Tauri eso
+    // puede tirar abajo el target de CDP. Re-entra a /add navegando
+    // dentro de la SPA para que ngOnInit vuelva a pedir las roots.
+    await this.page.getByRole('link', { name: 'Volver' }).click();
+    await this.page.getByRole('link', { name: 'Añadir biblioteca' }).click();
+    await this.page.locator('.roots').waitFor();
   }
 
-  async clickScan(): Promise<void> {
-    await this.page.locator('.scan-form button').click();
+  async scanRoot(path: string): Promise<void> {
+    await this.page.locator('.root-scan', { hasText: path }).click();
   }
 
   async clickConfirmAndSave(): Promise<void> {
@@ -36,7 +52,7 @@ export class LibraryRobot {
   }
 
   seriesHeadingsOnLibraryPage() {
-    return this.page.locator('.series h3');
+    return this.page.locator('.card-footer .name');
   }
 
   errorMessage() {

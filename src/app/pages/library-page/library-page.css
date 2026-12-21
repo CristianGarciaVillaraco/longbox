@@ -9,52 +9,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 1rem;
-}
-
-.series {
-  margin-top: 1.25rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1rem 1.25rem;
-}
-
-.series h3 {
-  color: var(--accent-strong);
-}
-
-.series ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.series li {
-  border-top: 1px solid var(--border);
-}
-
-.series li:first-child {
-  border-top: none;
-}
-
-.series li a {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  padding: 0.5rem 0.25rem;
-  color: var(--text);
-  border-radius: 6px;
-}
-
-.series li a:hover {
-  background: var(--surface-raised);
-  text-decoration: none;
-}
-
-.meta {
-  color: var(--text-muted);
-  font-size: 0.8em;
+  margin-bottom: 1.25rem;
 }
 
 .error {
@@ -63,4 +18,111 @@
 
 .empty {
   color: var(--text-muted);
+}
+
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.cover-button {
+  position: relative;
+  display: block;
+  padding: 0;
+  background: none;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cover-button:hover {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+.cover {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  background: var(--surface-raised);
+}
+
+.cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Blanco y negro de base; la capa a color solo se ve en la franja inferior
+   marcada por --fraction (porcentaje leído), creciendo de abajo a arriba. */
+.cover-img.grayscale {
+  filter: grayscale(100%) brightness(0.85);
+}
+
+.cover-img.color {
+  clip-path: inset(calc(100% - var(--fraction)) 0 0 0);
+  transition: clip-path 0.4s ease;
+}
+
+.cover-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  text-align: center;
+  font-weight: 600;
+  color: #f1ead9;
+  background: hsl(var(--hue) 45% 24%);
+}
+
+.percent-badge {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  background: rgba(0, 0, 0, 0.65);
+  color: var(--accent-strong);
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.15rem 0.4rem;
+  border-radius: 999px;
+}
+
+.card-footer {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.card-footer .name {
+  flex: 1;
+  font-size: 0.85em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-footer .count {
+  color: var(--text-muted);
+  font-size: 0.75em;
+}
+
+.card-footer .manage {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.card-footer .manage:hover {
+  color: var(--accent-strong);
 }

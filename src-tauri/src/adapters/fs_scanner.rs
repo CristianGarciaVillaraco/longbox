@@ -99,6 +99,7 @@ impl LibraryScanner for FsScanner {
                 display_title: stem,
                 volume_number,
                 reading_direction: ReadingDirection::LeftToRight,
+                position: 0,
             };
 
             by_series_dir.entry(series_key).or_default().push(title);
@@ -115,6 +116,9 @@ impl LibraryScanner for FsScanner {
                     (None, Some(_)) => std::cmp::Ordering::Greater,
                     (None, None) => a.original_filename.cmp(&b.original_filename),
                 });
+                for (index, title) in titles.iter_mut().enumerate() {
+                    title.position = index as u32;
+                }
 
                 let name = Path::new(&series_dir)
                     .file_name()
@@ -126,6 +130,7 @@ impl LibraryScanner for FsScanner {
                         id: series_dir,
                         name,
                         display_order: 0,
+                        cover: None,
                     },
                     titles,
                 )

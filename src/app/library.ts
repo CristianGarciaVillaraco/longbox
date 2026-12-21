@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
+import { open } from '@tauri-apps/plugin-dialog';
 import { ProgressDto, SeriesDto, TitleDto } from './library.types';
 
 /** Capa fina sobre los comandos Tauri — ningún componente llama a `invoke` directamente. */
@@ -33,6 +34,10 @@ export class LibraryService {
     return invoke<TitleDto | null>('get_title', { titleId: id });
   }
 
+  async setSeriesCover(seriesId: string, cover: string | null): Promise<void> {
+    await invoke('set_series_cover', { seriesId, cover });
+  }
+
   async listPages(filePath: string): Promise<string[]> {
     return invoke<string[]>('list_pages', { filePath });
   }
@@ -47,5 +52,32 @@ export class LibraryService {
 
   async loadProgress(titleId: string): Promise<ProgressDto | null> {
     return invoke<ProgressDto | null>('load_progress', { titleId });
+  }
+
+  async loadRoots(): Promise<string[]> {
+    return invoke<string[]>('load_roots');
+  }
+
+  async addRoot(path: string): Promise<void> {
+    await invoke('add_root', { path });
+  }
+
+  async removeRoot(path: string): Promise<void> {
+    await invoke('remove_root', { path });
+  }
+
+  /** Abre el selector nativo de carpetas; null si el usuario cancela. */
+  async pickFolder(): Promise<string | null> {
+    const result = await open({ directory: true, multiple: false });
+    return typeof result === 'string' ? result : null;
+  }
+
+  /** Abre el selector nativo de archivos de imagen; null si cancela. */
+  async pickImageFile(): Promise<string | null> {
+    const result = await open({
+      multiple: false,
+      filters: [{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
+    });
+    return typeof result === 'string' ? result : null;
   }
 }

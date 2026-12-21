@@ -20,7 +20,8 @@ impl SqliteRepo {
             "CREATE TABLE IF NOT EXISTS series (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
-                display_order INTEGER NOT NULL
+                display_order INTEGER NOT NULL,
+                cover TEXT
             );
             CREATE TABLE IF NOT EXISTS titles (
                 id TEXT PRIMARY KEY,
@@ -30,13 +31,18 @@ impl SqliteRepo {
                 original_filename TEXT NOT NULL,
                 display_title TEXT NOT NULL,
                 volume_number INTEGER,
-                reading_direction TEXT NOT NULL
+                reading_direction TEXT NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS progress (
                 title_id TEXT PRIMARY KEY REFERENCES titles(id),
                 current_page INTEGER NOT NULL,
                 total_pages INTEGER NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS library_roots (
+                path TEXT PRIMARY KEY,
+                display_order INTEGER NOT NULL
             );",
         )?;
         Ok(conn)
@@ -85,16 +91,41 @@ fn row_to_title(row: &rusqlite::Row) -> rusqlite::Result<Title> {
         display_title: row.get(5)?,
         volume_number: row.get(6)?,
         reading_direction: str_to_direction(&direction),
+        position: row.get(8)?,
     })
 }
 
-const TITLE_COLUMNS: &str =
-    "id, series_id, file_path, file_format, original_filename, display_title, volume_number, reading_direction";
+const TITLE_COLUMNS: &str = "id, series_id, file_path, file_format, original_filename, display_title, volume_number, reading_direction, position";
 
-fn load_titles_for_series(conn: &Connection, series_id: &str) -> rusqlite::Result<Vec<Title>> {
-    let sql = format!("SELECT {TITLE_COLUMNS} FROM titles WHERE series_id = ?1");
+fn row_to_progress(row: &rusqlite::Row, offset: usize) -> rusqlite::Result<Progress> {
+    Ok(Progress {
+        title_id: row.get(offset)?,
+        current_page: row.get(offset + 1)?,
+        total_pages: row.get(offset + 2)?,
+        updated_at: row.get(offset + 3)?,
+    })
+}
+
+fn load_titles_with_progress_for_series(
+    conn: &Connection,
+    series_id: &str,
+) -> rusqlite::Result<Vec<(Title, Option<Progress>)>> {
+    let sql = format!(
+        "SELECT t.id, t.series_id, t.file_path, t.file_format, t.original_filename,
+                t.display_title, t.volume_number, t.reading_direction, t.position,
+                p.title_id, p.current_page, p.total_pages, p.updated_at
+         FROM titles t
+         LEFT JOIN progress p ON p.title_id = t.id
+         WHERE t.series_id = ?1
+         ORDER BY t.position"
+    );
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(params![series_id], row_to_title)?;
+    let rows = stmt.query_map(params![series_id], |row| {
+        let title = row_to_title(row)?;
+        let has_progress: Option<String> = row.get(9)?;
+        let progress = has_progress.is_some().then(|| row_to_progress(row, 9)).transpose()?;
+        Ok((title, progress))
+    })?;
     rows.collect()
 }
 
@@ -103,17 +134,17 @@ impl LibraryRepository for SqliteRepo {
         let conn = self.connect().map_err(|e| e.to_string())?;
 
         conn.execute(
-            "INSERT INTO series (id, name, display_order) VALUES (?1, ?2, ?3)
+            "INSERT INTO series (id, name, display_order, cover) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT(id) DO UPDATE SET name = excluded.name, display_order = excluded.display_order",
-            params![series.id, series.name, series.display_order],
+            params![series.id, series.name, series.display_order, series.cover],
         )
         .map_err(|e| e.to_string())?;
 
         for title in titles {
             conn.execute(
                 "INSERT INTO titles
-                    (id, series_id, file_path, file_format, original_filename, display_title, volume_number, reading_direction)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                    (id, series_id, file_path, file_format, original_filename, display_title, volume_number, reading_direction, position)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                  ON CONFLICT(id) DO UPDATE SET
                     series_id = excluded.series_id,
                     file_path = excluded.file_path,
@@ -121,7 +152,8 @@ impl LibraryRepository for SqliteRepo {
                     original_filename = excluded.original_filename,
                     display_title = excluded.display_title,
                     volume_number = excluded.volume_number,
-                    reading_direction = excluded.reading_direction",
+                    reading_direction = excluded.reading_direction,
+                    position = excluded.position",
                 params![
                     title.id,
                     title.series_id,
@@ -131,6 +163,7 @@ impl LibraryRepository for SqliteRepo {
                     title.display_title,
                     title.volume_number,
                     direction_to_str(&title.reading_direction),
+                    title.position,
                 ],
             )
             .map_err(|e| e.to_string())?;
@@ -142,7 +175,7 @@ impl LibraryRepository for SqliteRepo {
     fn load_series(&self) -> Result<Vec<Series>, String> {
         let conn = self.connect().map_err(|e| e.to_string())?;
         let mut stmt = conn
-            .prepare("SELECT id, name, display_order FROM series ORDER BY display_order")
+            .prepare("SELECT id, name, display_order, cover FROM series ORDER BY display_order")
             .map_err(|e| e.to_string())?;
 
         let rows = stmt
@@ -151,6 +184,7 @@ impl LibraryRepository for SqliteRepo {
                     id: row.get(0)?,
                     name: row.get(1)?,
                     display_order: row.get(2)?,
+                    cover: row.get(3)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -158,14 +192,15 @@ impl LibraryRepository for SqliteRepo {
         rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
 
-    fn load_library(&self) -> Result<Vec<(Series, Vec<Title>)>, String> {
+    fn load_library(&self) -> Result<Vec<(Series, Vec<(Title, Option<Progress>)>)>, String> {
         let conn = self.connect().map_err(|e| e.to_string())?;
         let series_list = self.load_series()?;
 
         series_list
             .into_iter()
             .map(|series| {
-                let titles = load_titles_for_series(&conn, &series.id).map_err(|e| e.to_string())?;
+                let titles =
+                    load_titles_with_progress_for_series(&conn, &series.id).map_err(|e| e.to_string())?;
                 Ok((series, titles))
             })
             .collect()
@@ -177,6 +212,16 @@ impl LibraryRepository for SqliteRepo {
         conn.query_row(&sql, params![title_id], row_to_title)
             .optional()
             .map_err(|e| e.to_string())
+    }
+
+    fn set_series_cover(&self, series_id: &str, cover: Option<String>) -> Result<(), String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE series SET cover = ?2 WHERE id = ?1",
+            params![series_id, cover],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     fn save_progress(&self, progress: &Progress) -> Result<(), String> {
@@ -197,18 +242,43 @@ impl LibraryRepository for SqliteRepo {
     fn load_progress(&self, title_id: &str) -> Result<Option<Progress>, String> {
         let conn = self.connect().map_err(|e| e.to_string())?;
         conn.query_row(
-            "SELECT title_id, current_page, total_pages FROM progress WHERE title_id = ?1",
+            "SELECT title_id, current_page, total_pages, updated_at FROM progress WHERE title_id = ?1",
             params![title_id],
-            |row| {
-                Ok(Progress {
-                    title_id: row.get(0)?,
-                    current_page: row.get(1)?,
-                    total_pages: row.get(2)?,
-                })
-            },
+            |row| row_to_progress(row, 0),
         )
         .optional()
         .map_err(|e| e.to_string())
+    }
+
+    fn load_roots(&self) -> Result<Vec<String>, String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT path FROM library_roots ORDER BY display_order")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    fn add_root(&self, path: &str) -> Result<(), String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        let next_order: i32 = conn
+            .query_row("SELECT COUNT(*) FROM library_roots", [], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO library_roots (path, display_order) VALUES (?1, ?2)",
+            params![path, next_order],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    fn remove_root(&self, path: &str) -> Result<(), String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM library_roots WHERE path = ?1", params![path])
+            .map_err(|e| e.to_string())?;
+        Ok(())
     }
 }
 
@@ -221,6 +291,7 @@ mod tests {
             id: "serie-1".into(),
             name: "bersek manga".into(),
             display_order: 0,
+            cover: None,
         };
         let titles = vec![Title {
             id: "titulo-1".into(),
@@ -231,6 +302,7 @@ mod tests {
             display_title: "tomo1".into(),
             volume_number: Some(1),
             reading_direction: ReadingDirection::RightToLeft,
+            position: 0,
         }];
         (series, titles)
     }
@@ -250,11 +322,12 @@ mod tests {
         let library = repo.load_library().unwrap();
         assert_eq!(library.len(), 1);
         assert_eq!(library[0].1.len(), 1);
-        assert_eq!(library[0].1[0].volume_number, Some(1));
+        assert_eq!(library[0].1[0].0.volume_number, Some(1));
         assert_eq!(
-            library[0].1[0].reading_direction,
+            library[0].1[0].0.reading_direction,
             ReadingDirection::RightToLeft
         );
+        assert!(library[0].1[0].1.is_none());
     }
 
     #[test]
@@ -273,7 +346,7 @@ mod tests {
     }
 
     #[test]
-    fn saves_and_reloads_progress() {
+    fn saves_and_reloads_progress_and_shows_up_in_load_library() {
         let dir = tempfile::tempdir().unwrap();
         let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
         let (series, titles) = sample_series_and_titles();
@@ -285,6 +358,7 @@ mod tests {
             title_id: "titulo-1".into(),
             current_page: 5,
             total_pages: 42,
+            updated_at: String::new(),
         })
         .unwrap();
 
@@ -292,13 +366,49 @@ mod tests {
         assert_eq!(progress.current_page, 5);
         assert_eq!(progress.total_pages, 42);
 
-        // Guardar de nuevo actualiza en vez de duplicar.
         repo.save_progress(&Progress {
             title_id: "titulo-1".into(),
             current_page: 6,
             total_pages: 42,
+            updated_at: String::new(),
         })
         .unwrap();
         assert_eq!(repo.load_progress("titulo-1").unwrap().unwrap().current_page, 6);
+
+        let library = repo.load_library().unwrap();
+        let (_, progress) = &library[0].1[0];
+        assert_eq!(progress.as_ref().unwrap().current_page, 6);
+    }
+
+    #[test]
+    fn sets_series_cover() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let (series, titles) = sample_series_and_titles();
+        repo.save_series(&series, &titles).unwrap();
+
+        repo.set_series_cover("serie-1", Some("https://example.com/cover.jpg".into()))
+            .unwrap();
+
+        let loaded = repo.load_series().unwrap();
+        assert_eq!(loaded[0].cover.as_deref(), Some("https://example.com/cover.jpg"));
+    }
+
+    #[test]
+    fn manages_library_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+
+        assert!(repo.load_roots().unwrap().is_empty());
+
+        repo.add_root(r"C:\library\comics").unwrap();
+        repo.add_root(r"C:\library\manga").unwrap();
+        assert_eq!(
+            repo.load_roots().unwrap(),
+            vec![r"C:\library\comics".to_string(), r"C:\library\manga".to_string()]
+        );
+
+        repo.remove_root(r"C:\library\comics").unwrap();
+        assert_eq!(repo.load_roots().unwrap(), vec![r"C:\library\manga".to_string()]);
     }
 }

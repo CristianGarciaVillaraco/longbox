@@ -1,6 +1,13 @@
 export type FileFormat = 'pdf' | 'rar' | 'zip';
 export type ReadingDirection = 'ltr' | 'rtl';
 
+export interface ProgressDto {
+  title_id: string;
+  current_page: number;
+  total_pages: number;
+  updated_at?: string;
+}
+
 export interface TitleDto {
   id: string;
   series_id: string;
@@ -10,17 +17,14 @@ export interface TitleDto {
   display_title: string;
   volume_number: number | null;
   reading_direction: ReadingDirection;
+  position: number;
+  progress?: ProgressDto;
 }
 
 export interface SeriesDto {
   id: string;
   name: string;
   display_order: number;
+  cover?: string;
   titles: TitleDto[];
-}
-
-export interface ProgressDto {
-  title_id: string;
-  current_page: number;
-  total_pages: number;
 }

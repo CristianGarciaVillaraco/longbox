@@ -1,0 +1,62 @@
+<div class="series-page">
+  <header>
+    <a routerLink="/">Volver</a>
+    <h2>{{ series()?.name }}</h2>
+  </header>
+
+  @if (loading()) {
+    <p>Cargando…</p>
+  }
+
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+
+  @if (series()) {
+    <section class="cover-section">
+      <div class="cover-preview">
+        @if (resolveCoverSrc(coverInput())) {
+          <img [src]="resolveCoverSrc(coverInput())" alt="" />
+        } @else {
+          <div class="placeholder">Sin portada</div>
+        }
+      </div>
+      <div class="cover-form">
+        <label>
+          URL de portada
+          <input type="text" [value]="coverInput()" (change)="setCoverUrl($any($event.target).value)" />
+        </label>
+        <button type="button" (click)="pickCoverFile()">Elegir archivo…</button>
+      </div>
+    </section>
+
+    <ul class="titles">
+      @for (t of titles(); track t.id; let i = $index) {
+        <li>
+          <div class="reorder">
+            <button type="button" (click)="moveUp(i)" [disabled]="i === 0">▲</button>
+            <button type="button" (click)="moveDown(i)" [disabled]="i === titles().length - 1">▼</button>
+          </div>
+          <input
+            class="display-title"
+            type="text"
+            [value]="t.display_title"
+            (change)="setDisplayTitle(t.id, $any($event.target).value)"
+          />
+          <select [value]="t.reading_direction" (change)="setReadingDirection(t.id, $any($event.target).value)">
+            <option value="ltr">izq→der (cómic)</option>
+            <option value="rtl">der→izq (manga)</option>
+          </select>
+          @if (t.progress) {
+            <span class="progress">{{ t.progress.current_page }}/{{ t.progress.total_pages }}</span>
+          }
+          <a [routerLink]="['/read', t.id]">Abrir</a>
+        </li>
+      }
+    </ul>
+
+    <button type="button" (click)="saveChanges()" [disabled]="saving()">
+      {{ saving() ? 'Guardando…' : 'Guardar cambios' }}
+    </button>
+  }
+</div>

@@ -12,18 +12,59 @@
   margin-bottom: 1rem;
 }
 
-.scan-form {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
+.roots {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 1rem;
 }
 
-.scan-form input {
+.roots h3 {
+  margin-top: 0;
+  font-size: 0.95em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.roots ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+}
+
+.roots li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.3rem 0;
+}
+
+.roots li.empty {
+  color: var(--text-muted);
+}
+
+.root-scan {
   flex: 1;
+  text-align: left;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: 400;
+}
+
+.root-scan:hover:not(:disabled) {
+  background: var(--border);
+}
+
+.root-remove {
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0.3rem 0.6rem;
+}
+
+.root-remove:hover {
+  color: var(--danger);
+  background: transparent;
 }
 
 .hint {
@@ -39,10 +80,16 @@
   padding: 1rem 1.25rem;
 }
 
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
 .series-name {
   font-weight: 600;
-  width: 100%;
-  margin-bottom: 0.75rem;
+  flex: 1;
   background: transparent;
   border: 1px solid transparent;
   color: var(--accent-strong);
@@ -53,6 +100,35 @@
 .series-name:focus {
   border-color: var(--border);
   background: var(--surface-raised);
+}
+
+.cover-controls {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.cover-controls input {
+  width: 12rem;
+}
+
+.reorder {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.reorder button {
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0 0.3rem;
+  font-size: 0.7em;
+  line-height: 1.1;
+}
+
+.reorder button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--accent-strong);
 }
 
 .group ul {

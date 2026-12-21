@@ -14,6 +14,26 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 #[derive(Serialize, Deserialize, Clone)]
+pub struct ProgressDto {
+    pub title_id: String,
+    pub current_page: u32,
+    pub total_pages: u32,
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub updated_at: String,
+}
+
+impl From<&Progress> for ProgressDto {
+    fn from(p: &Progress) -> Self {
+        ProgressDto {
+            title_id: p.title_id.clone(),
+            current_page: p.current_page,
+            total_pages: p.total_pages,
+            updated_at: p.updated_at.clone(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone)]
 pub struct TitleDto {
     pub id: String,
     pub series_id: String,
@@ -23,6 +43,11 @@ pub struct TitleDto {
     pub display_title: String,
     pub volume_number: Option<u32>,
     pub reading_direction: String,
+    pub position: u32,
+    /// Solo viene rellenado cuando el título llega a través de
+    /// `load_library` (join con la tabla de progreso).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub progress: Option<ProgressDto>,
 }
 
 impl From<&Title> for TitleDto {
@@ -45,6 +70,8 @@ impl From<&Title> for TitleDto {
                 ReadingDirection::RightToLeft => "rtl",
             }
             .to_string(),
+            position: title.position,
+            progress: None,
         }
     }
 }
@@ -67,6 +94,7 @@ impl From<&TitleDto> for Title {
                 "rtl" => ReadingDirection::RightToLeft,
                 _ => ReadingDirection::LeftToRight,
             },
+            position: dto.position,
         }
     }
 }
@@ -76,14 +104,9 @@ pub struct SeriesDto {
     pub id: String,
     pub name: String,
     pub display_order: i32,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub cover: Option<String>,
     pub titles: Vec<TitleDto>,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub struct ProgressDto {
-    pub title_id: String,
-    pub current_page: u32,
-    pub total_pages: u32,
 }
 
 fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -100,6 +123,7 @@ fn series_dtos_to_pairs(series_list: &[SeriesDto]) -> Vec<(Series, Vec<Title>)> 
                 id: dto.id.clone(),
                 name: dto.name.clone(),
                 display_order: dto.display_order,
+                cover: dto.cover.clone(),
             };
             let titles: Vec<Title> = dto.titles.iter().map(Title::from).collect();
             (series, titles)
@@ -114,7 +138,28 @@ fn pairs_to_series_dtos(pairs: Vec<(Series, Vec<Title>)>) -> Vec<SeriesDto> {
             id: series.id,
             name: series.name,
             display_order: series.display_order,
+            cover: series.cover,
             titles: titles.iter().map(TitleDto::from).collect(),
+        })
+        .collect()
+}
+
+fn library_to_series_dtos(pairs: Vec<(Series, Vec<(Title, Option<Progress>)>)>) -> Vec<SeriesDto> {
+    pairs
+        .into_iter()
+        .map(|(series, titles)| SeriesDto {
+            id: series.id,
+            name: series.name,
+            display_order: series.display_order,
+            cover: series.cover,
+            titles: titles
+                .iter()
+                .map(|(title, progress)| {
+                    let mut dto = TitleDto::from(title);
+                    dto.progress = progress.as_ref().map(ProgressDto::from);
+                    dto
+                })
+                .collect(),
         })
         .collect()
 }
@@ -138,11 +183,12 @@ pub fn save_library(app: AppHandle, series_list: Vec<SeriesDto>) -> Result<(), S
     Ok(())
 }
 
-/// Carga la biblioteca ya guardada (para la pantalla principal).
+/// Carga la biblioteca ya guardada, con el progreso de cada título
+/// incluido (para la vista de catálogo).
 #[tauri::command]
 pub fn load_library(app: AppHandle) -> Result<Vec<SeriesDto>, String> {
     let repo = SqliteRepo::new(db_path(&app)?);
-    Ok(pairs_to_series_dtos(repo.load_library()?))
+    Ok(library_to_series_dtos(repo.load_library()?))
 }
 
 /// Un único título por id (para abrir el lector directamente).
@@ -150,6 +196,12 @@ pub fn load_library(app: AppHandle) -> Result<Vec<SeriesDto>, String> {
 pub fn get_title(app: AppHandle, title_id: String) -> Result<Option<TitleDto>, String> {
     let repo = SqliteRepo::new(db_path(&app)?);
     Ok(repo.load_title(&title_id)?.as_ref().map(TitleDto::from))
+}
+
+#[tauri::command]
+pub fn set_series_cover(app: AppHandle, series_id: String, cover: Option<String>) -> Result<(), String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    repo.set_series_cover(&series_id, cover)
 }
 
 /// Lista los nombres de página de un CBR/CBZ (no aplica a PDF).
@@ -173,15 +225,31 @@ pub fn save_progress(app: AppHandle, progress: ProgressDto) -> Result<(), String
         title_id: progress.title_id,
         current_page: progress.current_page,
         total_pages: progress.total_pages,
+        updated_at: String::new(),
     })
 }
 
 #[tauri::command]
 pub fn load_progress(app: AppHandle, title_id: String) -> Result<Option<ProgressDto>, String> {
     let repo = SqliteRepo::new(db_path(&app)?);
-    Ok(repo.load_progress(&title_id)?.map(|p| ProgressDto {
-        title_id: p.title_id,
-        current_page: p.current_page,
-        total_pages: p.total_pages,
-    }))
+    Ok(repo.load_progress(&title_id)?.map(|p| ProgressDto::from(&p)))
+}
+
+/// Carpetas raíz configuradas donde viven los cómics/mangas del usuario.
+#[tauri::command]
+pub fn load_roots(app: AppHandle) -> Result<Vec<String>, String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    repo.load_roots()
+}
+
+#[tauri::command]
+pub fn add_root(app: AppHandle, path: String) -> Result<(), String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    repo.add_root(&path)
+}
+
+#[tauri::command]
+pub fn remove_root(app: AppHandle, path: String) -> Result<(), String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    repo.remove_root(&path)
 }

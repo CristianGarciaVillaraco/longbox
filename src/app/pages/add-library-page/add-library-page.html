@@ -4,19 +4,27 @@
     <a routerLink="/">Volver</a>
   </header>
 
-  <section class="scan-form">
-    <label>
-      Carpeta raíz
-      <input
-        type="text"
-        [value]="rootPath()"
-        (input)="setRootPath($any($event.target).value)"
-      />
-    </label>
-    <button type="button" (click)="scan()" [disabled]="scanning()">
-      {{ scanning() ? 'Escaneando…' : 'Escanear' }}
-    </button>
+  <section class="roots">
+    <h3>Carpetas configuradas</h3>
+    <ul>
+      @for (root of roots(); track root) {
+        <li>
+          <button type="button" class="root-scan" (click)="scan(root)" [disabled]="scanning()">
+            {{ root }}
+          </button>
+          <button type="button" class="root-remove" (click)="removeRootClick(root)" title="Quitar">✕</button>
+        </li>
+      }
+      @if (roots().length === 0) {
+        <li class="empty">Todavía no hay ninguna. Añade la primera.</li>
+      }
+    </ul>
+    <button type="button" (click)="addRootViaDialog()">+ Añadir carpeta…</button>
   </section>
+
+  @if (scanning()) {
+    <p>Escaneando…</p>
+  }
 
   @if (error()) {
     <p class="error">{{ error() }}</p>
@@ -25,22 +33,38 @@
   @if (scanned()) {
     <section class="confirm">
       <p class="hint">
-        Revisa y corrige antes de guardar: nada se persiste todavía. Puedes renombrar una
-        serie, mover un título suelto a otra serie escribiendo su nombre, o editar el título
-        mostrado (el nombre de archivo original siempre se ve al lado).
+        Revisa y corrige antes de guardar: nada se persiste todavía. Reordena con las flechas,
+        renombra una serie, mueve un título suelto a otra escribiendo su nombre, edita el título
+        mostrado (el nombre de archivo original siempre se ve al lado) y añade una portada por
+        URL o eligiendo un archivo.
       </p>
 
       @for (group of groups(); track group.name) {
         <article class="group">
-          <input
-            class="series-name"
-            type="text"
-            [value]="group.name"
-            (change)="renameSeries(group.name, $any($event.target).value)"
-          />
+          <div class="group-header">
+            <input
+              class="series-name"
+              type="text"
+              [value]="group.name"
+              (change)="renameSeries(group.name, $any($event.target).value)"
+            />
+            <div class="cover-controls">
+              <input
+                type="text"
+                placeholder="URL de portada"
+                [value]="covers()[group.name] ?? ''"
+                (change)="setCoverUrl(group.name, $any($event.target).value)"
+              />
+              <button type="button" (click)="pickCoverFile(group.name)">Elegir archivo…</button>
+            </div>
+          </div>
           <ul>
-            @for (t of group.titles; track t.id) {
+            @for (t of group.titles; track t.id; let i = $index) {
               <li>
+                <div class="reorder">
+                  <button type="button" (click)="moveUp(group, i)" [disabled]="i === 0">▲</button>
+                  <button type="button" (click)="moveDown(group, i)" [disabled]="i === group.titles.length - 1">▼</button>
+                </div>
                 <input
                   class="display-title"
                   type="text"

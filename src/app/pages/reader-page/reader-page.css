@@ -1,57 +1,77 @@
 :host {
   display: block;
-  max-width: 72rem;
-  margin: 0 auto;
-  padding: 1.5rem;
+  position: relative;
 }
 
-.reader-page header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1rem;
+.loading-msg {
+  text-align: center;
+  padding: 2rem;
 }
 
-.reader-page header h2 {
-  margin: 0;
-  color: var(--accent-strong);
+.error {
+  color: var(--danger);
+  text-align: center;
+  padding: 2rem;
 }
 
 .page-view {
   display: flex;
   justify-content: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  align-items: flex-start;
+  min-height: calc(100vh - 49px);
   padding: 1rem;
-  min-height: 60vh;
+  cursor: pointer;
 }
 
 .page-view canvas,
 .page-view img {
   max-width: 100%;
-  max-height: 78vh;
+  max-height: calc(100vh - 80px);
   border-radius: 4px;
+  pointer-events: none;
 }
 
-.controls {
+.hud {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 1.5rem;
-  margin-top: 1rem;
+  gap: 0.6rem;
+  background: rgba(21, 20, 26, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.35rem 0.6rem;
+  backdrop-filter: blur(4px);
 }
 
-.controls span {
-  color: var(--text-muted);
-  min-width: 8rem;
-  text-align: center;
-}
-
-.controls.rtl {
+.hud.rtl {
   flex-direction: row-reverse;
 }
 
-.error {
-  color: var(--danger);
+.hud-back {
+  color: var(--text-muted);
+  padding: 0 0.3rem;
+}
+
+.hud-arrow {
+  background: transparent;
+  color: var(--accent-strong);
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0.2rem 0.5rem;
+}
+
+.hud-arrow:hover:not(:disabled) {
+  background: var(--surface-raised);
+}
+
+.hud-label {
+  color: var(--text);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
