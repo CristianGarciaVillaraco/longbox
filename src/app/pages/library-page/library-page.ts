@@ -1,7 +1,12 @@
-import { Component, computed, inject, OnInit } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { LucideFilter, LucidePlus, LucideSettings } from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { continueReadingTitleId, resolveCoverSrc, seriesReadFraction, sortSeriesForCatalog } from '../../series-progress';
+
+type Filter = 'all' | 'unread' | 'in-progress' | 'finished';
+
+const PAGE_SIZE = 12;
 
 function hashHue(text: string): number {
   let hash = 0;
@@ -13,7 +18,7 @@ function hashHue(text: string): number {
 
 @Component({
   selector: 'app-library-page',
-  imports: [RouterLink],
+  imports: [RouterLink, LucidePlus, LucideFilter, LucideSettings],
   templateUrl: './library-page.html',
   styleUrl: './library-page.css'
 })
@@ -22,8 +27,11 @@ export class LibraryPage implements OnInit {
   private readonly router = inject(Router);
 
   protected readonly resolveCoverSrc = resolveCoverSrc;
+  protected readonly filter = signal<Filter>('all');
+  protected readonly filterMenuOpen = signal(false);
+  protected readonly page = signal(0);
 
-  protected readonly cards = computed(() =>
+  private readonly allCards = computed(() =>
     sortSeriesForCatalog(this.library.library()).map((series) => ({
       series,
       coverSrc: resolveCoverSrc(series.cover),
@@ -33,8 +41,39 @@ export class LibraryPage implements OnInit {
     }))
   );
 
+  protected readonly filteredCards = computed(() => {
+    const filter = this.filter();
+    return this.allCards().filter((card) => {
+      if (filter === 'unread') return card.fractionPercent === 0;
+      if (filter === 'in-progress') return card.fractionPercent > 0 && card.fractionPercent < 100;
+      if (filter === 'finished') return card.fractionPercent >= 100;
+      return true;
+    });
+  });
+
+  protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.filteredCards().length / PAGE_SIZE)));
+
+  protected readonly cards = computed(() => {
+    const start = this.page() * PAGE_SIZE;
+    return this.filteredCards().slice(start, start + PAGE_SIZE);
+  });
+
   ngOnInit(): void {
     void this.library.refresh();
+  }
+
+  setFilter(filter: Filter): void {
+    this.filter.set(filter);
+    this.filterMenuOpen.set(false);
+    this.page.set(0);
+  }
+
+  toggleFilterMenu(): void {
+    this.filterMenuOpen.update((open) => !open);
+  }
+
+  goToPage(delta: number): void {
+    this.page.update((p) => Math.min(Math.max(p + delta, 0), this.totalPages() - 1));
   }
 
   async openSeries(seriesId: string): Promise<void> {

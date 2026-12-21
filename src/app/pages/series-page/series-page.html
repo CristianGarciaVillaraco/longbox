@@ -1,6 +1,9 @@
 <div class="series-page">
   <header>
-    <a routerLink="/">Volver</a>
+    <a routerLink="/" class="back-link">
+      <svg lucideArrowLeft></svg>
+      Volver
+    </a>
     <h2>{{ series()?.name }}</h2>
   </header>
 
@@ -34,8 +37,12 @@
       @for (t of titles(); track t.id; let i = $index) {
         <li>
           <div class="reorder">
-            <button type="button" (click)="moveUp(i)" [disabled]="i === 0">▲</button>
-            <button type="button" (click)="moveDown(i)" [disabled]="i === titles().length - 1">▼</button>
+            <button type="button" (click)="moveUp(i)" [disabled]="i === 0">
+              <svg lucideChevronUp></svg>
+            </button>
+            <button type="button" (click)="moveDown(i)" [disabled]="i === titles().length - 1">
+              <svg lucideChevronDown></svg>
+            </button>
           </div>
           <input
             class="display-title"

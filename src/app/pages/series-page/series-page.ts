@@ -1,12 +1,13 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { LucideArrowLeft, LucideChevronDown, LucideChevronUp } from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
 import { resolveCoverSrc } from '../../series-progress';
 
 @Component({
   selector: 'app-series-page',
-  imports: [RouterLink],
+  imports: [RouterLink, LucideArrowLeft, LucideChevronUp, LucideChevronDown],
   templateUrl: './series-page.html',
   styleUrl: './series-page.css'
 })

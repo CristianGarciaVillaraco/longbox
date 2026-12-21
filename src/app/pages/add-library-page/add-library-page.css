@@ -12,6 +12,17 @@
   margin-bottom: 1rem;
 }
 
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.back-link svg {
+  width: 16px;
+  height: 16px;
+}
+
 .roots {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -60,6 +71,11 @@
   background: transparent;
   color: var(--text-muted);
   padding: 0.3rem 0.6rem;
+}
+
+.root-remove svg {
+  width: 15px;
+  height: 15px;
 }
 
 .root-remove:hover {
@@ -121,9 +137,13 @@
 .reorder button {
   background: transparent;
   color: var(--text-muted);
-  padding: 0 0.3rem;
-  font-size: 0.7em;
-  line-height: 1.1;
+  padding: 0.1rem 0.2rem;
+  line-height: 1;
+}
+
+.reorder button svg {
+  width: 13px;
+  height: 13px;
 }
 
 .reorder button:hover:not(:disabled) {

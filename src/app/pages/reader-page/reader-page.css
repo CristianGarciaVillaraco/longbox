@@ -1,6 +1,7 @@
 :host {
-  display: block;
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
 }
 
 .loading-msg {
@@ -15,39 +16,47 @@
 }
 
 .page-view {
+  flex: 1;
   display: flex;
   justify-content: center;
-  align-items: flex-start;
-  min-height: calc(100vh - 49px);
+  align-items: center;
   padding: 1rem;
   cursor: pointer;
+  min-height: 0;
 }
 
 .frame {
   display: inline-block;
+  max-height: 100%;
 }
 
 .page-view canvas,
 .page-view img {
+  display: block;
   max-width: 100%;
-  max-height: calc(100vh - 80px);
+  max-height: calc(100vh - 110px);
   border-radius: 4px;
   pointer-events: none;
 }
 
+/* En flujo normal (no flotante encima de la página) y pegado al fondo
+   del viewport vía sticky — nunca tapa el cómic, solo ocupa su propia
+   franja al final. */
 .hud {
-  position: fixed;
-  bottom: 1rem;
-  left: 50%;
-  transform: translateX(-50%);
+  position: sticky;
+  bottom: 0;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.6rem;
+  margin: 0 auto 0.75rem;
   background: rgba(21, 20, 26, 0.85);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 0.35rem 0.6rem;
   backdrop-filter: blur(4px);
+  width: fit-content;
 }
 
 .hud.rtl {
@@ -55,16 +64,26 @@
 }
 
 .hud-back {
+  display: flex;
   color: var(--text-muted);
   padding: 0 0.3rem;
+}
+
+.hud-back svg {
+  width: 16px;
+  height: 16px;
 }
 
 .hud-arrow {
   background: transparent;
   color: var(--accent-strong);
-  font-size: 1.1rem;
   line-height: 1;
-  padding: 0.2rem 0.5rem;
+  padding: 0.3rem 0.5rem;
+}
+
+.hud-arrow svg {
+  width: 16px;
+  height: 16px;
 }
 
 .hud-arrow:hover:not(:disabled) {

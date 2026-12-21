@@ -1,7 +1,10 @@
 <div class="add-library-page">
   <header>
     <h2>Añadir biblioteca</h2>
-    <a routerLink="/">Volver</a>
+    <a routerLink="/" class="back-link">
+      <svg lucideArrowLeft></svg>
+      Volver
+    </a>
   </header>
 
   <section class="roots">
@@ -12,14 +15,19 @@
           <button type="button" class="root-scan" (click)="scan(root)" [disabled]="scanning()">
             {{ root }}
           </button>
-          <button type="button" class="root-remove" (click)="removeRootClick(root)" title="Quitar">✕</button>
+          <button type="button" class="root-remove" (click)="removeRootClick(root)" title="Quitar">
+            <svg lucideX></svg>
+          </button>
         </li>
       }
       @if (roots().length === 0) {
         <li class="empty">Todavía no hay ninguna. Añade la primera.</li>
       }
     </ul>
-    <button type="button" (click)="addRootViaDialog()">+ Añadir carpeta…</button>
+    <button type="button" (click)="addRootViaDialog()">
+      <svg lucidePlus></svg>
+      Añadir carpeta…
+    </button>
   </section>
 
   @if (scanning()) {
@@ -62,8 +70,12 @@
             @for (t of group.titles; track t.id; let i = $index) {
               <li>
                 <div class="reorder">
-                  <button type="button" (click)="moveUp(group, i)" [disabled]="i === 0">▲</button>
-                  <button type="button" (click)="moveDown(group, i)" [disabled]="i === group.titles.length - 1">▼</button>
+                  <button type="button" (click)="moveUp(group, i)" [disabled]="i === 0">
+                    <svg lucideChevronUp></svg>
+                  </button>
+                  <button type="button" (click)="moveDown(group, i)" [disabled]="i === group.titles.length - 1">
+                    <svg lucideChevronDown></svg>
+                  </button>
                 </div>
                 <input
                   class="display-title"

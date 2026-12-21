@@ -18,10 +18,16 @@
 
   @if (!loading() && !error()) {
     <div class="hud" [class.rtl]="title()?.reading_direction === 'rtl'">
-      <a routerLink="/" class="hud-back" title="Volver">⌂</a>
-      <button type="button" class="hud-arrow" (click)="advance(-1)" [disabled]="currentPage() <= 1">‹</button>
+      <a routerLink="/" class="hud-back" title="Volver">
+        <svg lucideHome></svg>
+      </a>
+      <button type="button" class="hud-arrow" (click)="advance(-1)" [disabled]="currentPage() <= 1">
+        <svg lucideChevronLeft></svg>
+      </button>
       <span class="hud-label">{{ title()?.display_title }} · {{ currentPage() }}/{{ totalPages() }}</span>
-      <button type="button" class="hud-arrow" (click)="advance(1)" [disabled]="currentPage() >= totalPages()">›</button>
+      <button type="button" class="hud-arrow" (click)="advance(1)" [disabled]="currentPage() >= totalPages()">
+        <svg lucideChevronRight></svg>
+      </button>
     </div>
   }
 </div>

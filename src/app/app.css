@@ -4,14 +4,24 @@
 }
 
 .app-shell-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: 0.75rem 1.5rem;
+  padding: 0.6rem 1.5rem;
+}
+
+.app-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--accent-strong);
 }
 
 .app-shell-header h1 {
-  font-size: 1.1rem;
-  letter-spacing: 0.04em;
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   color: var(--accent-strong);
-  text-transform: uppercase;
 }

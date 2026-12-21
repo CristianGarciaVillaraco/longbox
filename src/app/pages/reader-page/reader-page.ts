@@ -1,5 +1,6 @@
 import { Component, ElementRef, HostListener, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { LucideChevronLeft, LucideChevronRight, LucideHome } from '@lucide/angular';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -29,7 +30,7 @@ function guessImageMime(name: string): string {
 
 @Component({
   selector: 'app-reader-page',
-  imports: [RouterLink],
+  imports: [RouterLink, LucideHome, LucideChevronLeft, LucideChevronRight],
   templateUrl: './reader-page.html',
   styleUrl: './reader-page.css'
 })

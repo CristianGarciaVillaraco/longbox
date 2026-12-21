@@ -1,8 +1,26 @@
 <div class="library-page">
-  <header>
+  <div class="toolbar">
     <h2>Biblioteca</h2>
-    <a routerLink="/add">Añadir biblioteca</a>
-  </header>
+    <div class="toolbar-actions">
+      <div class="filter-wrap">
+        <button type="button" class="icon-button" (click)="toggleFilterMenu()" title="Filtrar">
+          <svg lucideFilter></svg>
+        </button>
+        @if (filterMenuOpen()) {
+          <div class="filter-menu">
+            <button type="button" [class.active]="filter() === 'all'" (click)="setFilter('all')">Todas</button>
+            <button type="button" [class.active]="filter() === 'unread'" (click)="setFilter('unread')">Sin empezar</button>
+            <button type="button" [class.active]="filter() === 'in-progress'" (click)="setFilter('in-progress')">En curso</button>
+            <button type="button" [class.active]="filter() === 'finished'" (click)="setFilter('finished')">Terminadas</button>
+          </div>
+        }
+      </div>
+      <a routerLink="/add" class="add-button">
+        <svg lucidePlus></svg>
+        Añadir
+      </a>
+    </div>
+  </div>
 
   @if (library.loading()) {
     <p>Cargando…</p>
@@ -12,11 +30,13 @@
     <p class="error">{{ library.error() }}</p>
   }
 
-  @if (!library.loading() && cards().length === 0) {
+  @if (!library.loading() && filteredCards().length === 0) {
     <div class="empty-state">
       <span class="empty-icon">📚</span>
-      <p>Tu biblioteca está vacía.</p>
-      <a routerLink="/add">Añade una carpeta para empezar a leer</a>
+      <p>{{ library.library().length === 0 ? 'Tu biblioteca está vacía.' : 'Nada que mostrar con este filtro.' }}</p>
+      @if (library.library().length === 0) {
+        <a routerLink="/add">Añade una carpeta para empezar a leer</a>
+      }
     </div>
   }
 
@@ -24,10 +44,10 @@
     @for (card of cards(); track card.series.id; let i = $index, isFirst = $first) {
       <div
         class="card"
-        [class.featured]="isFirst && card.fractionPercent > 0"
+        [class.featured]="isFirst && page() === 0 && card.fractionPercent > 0"
         [style.animation-delay]="(i * 35) + 'ms'"
       >
-        @if (isFirst && card.fractionPercent > 0) {
+        @if (isFirst && page() === 0 && card.fractionPercent > 0) {
           <span class="continue-badge">Continuar</span>
         }
         <button
@@ -51,9 +71,19 @@
         <div class="card-footer">
           <span class="name">{{ card.series.name }}</span>
           <span class="count">{{ card.titleCount }}</span>
-          <a class="manage" [routerLink]="['/series', card.series.id]" title="Gestionar">⚙</a>
+          <a class="manage" [routerLink]="['/series', card.series.id]" title="Gestionar">
+            <svg lucideSettings></svg>
+          </a>
         </div>
       </div>
     }
   </div>
+
+  @if (totalPages() > 1) {
+    <nav class="pagination">
+      <button type="button" (click)="goToPage(-1)" [disabled]="page() === 0">‹</button>
+      <span>{{ page() + 1 }} / {{ totalPages() }}</span>
+      <button type="button" (click)="goToPage(1)" [disabled]="page() >= totalPages() - 1">›</button>
+    </nav>
+  }
 </div>
