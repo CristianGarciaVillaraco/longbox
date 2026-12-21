@@ -8,10 +8,12 @@
   }
 
   <div class="page-view" (click)="onPageClick($event)">
-    <canvas #canvas [style.display]="title()?.file_format === 'pdf' ? 'block' : 'none'"></canvas>
-    @if (imageSrc()) {
-      <img [src]="imageSrc()" alt="página {{ currentPage() }}" />
-    }
+    <div #frame class="frame">
+      <canvas #canvas [style.display]="title()?.file_format === 'pdf' ? 'block' : 'none'"></canvas>
+      @if (imageSrc()) {
+        <img [src]="imageSrc()" alt="página {{ currentPage() }}" />
+      }
+    </div>
   </div>
 
   @if (!loading() && !error()) {

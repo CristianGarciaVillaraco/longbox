@@ -23,6 +23,10 @@
   cursor: pointer;
 }
 
+.frame {
+  display: inline-block;
+}
+
 .page-view canvas,
 .page-view img {
   max-width: 100%;

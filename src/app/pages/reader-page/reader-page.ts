@@ -40,6 +40,7 @@ export class ReaderPage implements OnInit {
   // Montado siempre en el template (no detrás de un @if) para que el
   // ViewChild ya exista cuando el primer render async quiera usarlo.
   @ViewChild('canvas') canvasRef?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('frame') frameRef?: ElementRef<HTMLDivElement>;
 
   protected readonly title = signal<TitleDto | null>(null);
   protected readonly currentPage = signal(1);
@@ -69,11 +70,12 @@ export class ReaderPage implements OnInit {
       if (title.file_format === 'pdf') {
         // Servido vía el protocolo de asset de Tauri (peticiones por rango),
         // no copiado entero a través del puente IPC — los escaneos reales
-        // pueden pesar decenas o cientos de MB. Las peticiones por rango
-        // fallan de forma intermitente ("Invalid PDF structure") cuando se
-        // navega aquí justo después de otra actividad de IPC pesada
-        // (guardar/cargar la biblioteca); un archivo igual de válido carga
-        // bien segundos después, así que se reintenta en vez de fallar.
+        // pueden pesar decenas o cientos de MB. El reintento es solo
+        // defensivo (hiccups de red/IO reales), no un parche para un bug
+        // conocido: lo que parecía una condición de carrera al navegar
+        // desde el catálogo resultó ser basura de datos de prueba de e2e
+        // compartiendo la SQLite de desarrollo (una serie con PDFs falsos
+        // de 13 bytes) — ver bitácora, sesión del 21-12-2026.
         const url = convertFileSrc(title.file_path);
         this.pdfDoc = await this.loadPdfWithRetries(url);
         this.totalPages.set(this.pdfDoc.numPages);
@@ -88,6 +90,7 @@ export class ReaderPage implements OnInit {
       this.title.set(title);
 
       await this.renderPage(title, this.currentPage());
+      this.playPageTurnAnimation();
     } catch (err) {
       this.error.set(String(err));
     } finally {
@@ -139,7 +142,20 @@ export class ReaderPage implements OnInit {
     if (clamped === this.currentPage()) return;
     this.currentPage.set(clamped);
     await this.renderPage(title, clamped);
+    this.playPageTurnAnimation();
     await this.persistProgress();
+  }
+
+  /** Pequeño "pop" al pasar de página — vía Web Animations API, no CSS
+   *  reactivo, para no depender de que Angular recree el elemento. */
+  private playPageTurnAnimation(): void {
+    this.frameRef?.nativeElement.animate(
+      [
+        { opacity: 0.45, transform: 'scale(0.98)' },
+        { opacity: 1, transform: 'scale(1)' }
+      ],
+      { duration: 180, easing: 'ease-out' }
+    );
   }
 
   async next(): Promise<void> {

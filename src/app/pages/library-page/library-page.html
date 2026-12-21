@@ -13,14 +13,23 @@
   }
 
   @if (!library.loading() && cards().length === 0) {
-    <p class="empty">
-      Todavía no hay nada guardado. <a routerLink="/add">Añade una carpeta</a> para empezar.
-    </p>
+    <div class="empty-state">
+      <span class="empty-icon">📚</span>
+      <p>Tu biblioteca está vacía.</p>
+      <a routerLink="/add">Añade una carpeta para empezar a leer</a>
+    </div>
   }
 
   <div class="catalog">
-    @for (card of cards(); track card.series.id) {
-      <div class="card">
+    @for (card of cards(); track card.series.id; let i = $index, isFirst = $first) {
+      <div
+        class="card"
+        [class.featured]="isFirst && card.fractionPercent > 0"
+        [style.animation-delay]="(i * 35) + 'ms'"
+      >
+        @if (isFirst && card.fractionPercent > 0) {
+          <span class="continue-badge">Continuar</span>
+        }
         <button
           type="button"
           class="cover-button"
