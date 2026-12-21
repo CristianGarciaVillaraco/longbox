@@ -1,0 +1,36 @@
+<div class="library-page">
+  <header>
+    <h2>Biblioteca</h2>
+    <a routerLink="/add">Añadir biblioteca</a>
+  </header>
+
+  @if (library.loading()) {
+    <p>Cargando…</p>
+  }
+
+  @if (library.error()) {
+    <p class="error">{{ library.error() }}</p>
+  }
+
+  @if (!library.loading() && library.library().length === 0) {
+    <p class="empty">
+      Todavía no hay nada guardado. <a routerLink="/add">Añade una carpeta</a> para empezar.
+    </p>
+  }
+
+  @for (serie of library.library(); track serie.id) {
+    <section class="series">
+      <h3>{{ serie.name }} ({{ serie.titles.length }})</h3>
+      <ul>
+        @for (t of serie.titles; track t.id) {
+          <li>
+            <a [routerLink]="['/read', t.id]">
+              {{ t.display_title }}
+              <span class="meta">[{{ t.file_format }}] vol={{ t.volume_number }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</div>

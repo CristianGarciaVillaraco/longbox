@@ -2,7 +2,7 @@ use crate::domain::progress::Progress;
 use crate::domain::series::Series;
 use crate::domain::title::{FileFormat, ReadingDirection, Title};
 use crate::ports::LibraryRepository;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::path::PathBuf;
 
 pub struct SqliteRepo {
@@ -73,6 +73,31 @@ fn str_to_direction(value: &str) -> ReadingDirection {
     }
 }
 
+fn row_to_title(row: &rusqlite::Row) -> rusqlite::Result<Title> {
+    let format: String = row.get(3)?;
+    let direction: String = row.get(7)?;
+    Ok(Title {
+        id: row.get(0)?,
+        series_id: row.get(1)?,
+        file_path: row.get(2)?,
+        file_format: str_to_format(&format),
+        original_filename: row.get(4)?,
+        display_title: row.get(5)?,
+        volume_number: row.get(6)?,
+        reading_direction: str_to_direction(&direction),
+    })
+}
+
+const TITLE_COLUMNS: &str =
+    "id, series_id, file_path, file_format, original_filename, display_title, volume_number, reading_direction";
+
+fn load_titles_for_series(conn: &Connection, series_id: &str) -> rusqlite::Result<Vec<Title>> {
+    let sql = format!("SELECT {TITLE_COLUMNS} FROM titles WHERE series_id = ?1");
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![series_id], row_to_title)?;
+    rows.collect()
+}
+
 impl LibraryRepository for SqliteRepo {
     fn save_series(&self, series: &Series, titles: &[Title]) -> Result<(), String> {
         let conn = self.connect().map_err(|e| e.to_string())?;
@@ -133,47 +158,65 @@ impl LibraryRepository for SqliteRepo {
         rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
 
-    fn save_progress(&self, _progress: &Progress) -> Result<(), String> {
-        todo!("se implementa junto con la pantalla de lectura")
+    fn load_library(&self) -> Result<Vec<(Series, Vec<Title>)>, String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        let series_list = self.load_series()?;
+
+        series_list
+            .into_iter()
+            .map(|series| {
+                let titles = load_titles_for_series(&conn, &series.id).map_err(|e| e.to_string())?;
+                Ok((series, titles))
+            })
+            .collect()
     }
 
-    fn load_progress(&self, _title_id: &str) -> Result<Option<Progress>, String> {
-        todo!("se implementa junto con la pantalla de lectura")
+    fn load_title(&self, title_id: &str) -> Result<Option<Title>, String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        let sql = format!("SELECT {TITLE_COLUMNS} FROM titles WHERE id = ?1");
+        conn.query_row(&sql, params![title_id], row_to_title)
+            .optional()
+            .map_err(|e| e.to_string())
     }
-}
 
-#[allow(dead_code)]
-fn load_titles_for_series(conn: &Connection, series_id: &str) -> rusqlite::Result<Vec<Title>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, series_id, file_path, file_format, original_filename, display_title, volume_number, reading_direction
-         FROM titles WHERE series_id = ?1",
-    )?;
-    let rows = stmt.query_map(params![series_id], |row| {
-        let format: String = row.get(3)?;
-        let direction: String = row.get(7)?;
-        Ok(Title {
-            id: row.get(0)?,
-            series_id: row.get(1)?,
-            file_path: row.get(2)?,
-            file_format: str_to_format(&format),
-            original_filename: row.get(4)?,
-            display_title: row.get(5)?,
-            volume_number: row.get(6)?,
-            reading_direction: str_to_direction(&direction),
-        })
-    })?;
-    rows.collect()
+    fn save_progress(&self, progress: &Progress) -> Result<(), String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO progress (title_id, current_page, total_pages, updated_at)
+             VALUES (?1, ?2, ?3, datetime('now'))
+             ON CONFLICT(title_id) DO UPDATE SET
+                current_page = excluded.current_page,
+                total_pages = excluded.total_pages,
+                updated_at = excluded.updated_at",
+            params![progress.title_id, progress.current_page, progress.total_pages],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    fn load_progress(&self, title_id: &str) -> Result<Option<Progress>, String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        conn.query_row(
+            "SELECT title_id, current_page, total_pages FROM progress WHERE title_id = ?1",
+            params![title_id],
+            |row| {
+                Ok(Progress {
+                    title_id: row.get(0)?,
+                    current_page: row.get(1)?,
+                    total_pages: row.get(2)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn saves_and_reloads_a_series_with_titles() {
-        let dir = tempfile::tempdir().unwrap();
-        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
-
+    fn sample_series_and_titles() -> (Series, Vec<Title>) {
         let series = Series {
             id: "serie-1".into(),
             name: "bersek manga".into(),
@@ -189,6 +232,14 @@ mod tests {
             volume_number: Some(1),
             reading_direction: ReadingDirection::RightToLeft,
         }];
+        (series, titles)
+    }
+
+    #[test]
+    fn saves_and_reloads_a_series_with_titles() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let (series, titles) = sample_series_and_titles();
 
         repo.save_series(&series, &titles).unwrap();
 
@@ -196,10 +247,58 @@ mod tests {
         assert_eq!(loaded_series.len(), 1);
         assert_eq!(loaded_series[0].name, "bersek manga");
 
-        let conn = repo.connect().unwrap();
-        let loaded_titles = load_titles_for_series(&conn, "serie-1").unwrap();
-        assert_eq!(loaded_titles.len(), 1);
-        assert_eq!(loaded_titles[0].volume_number, Some(1));
-        assert_eq!(loaded_titles[0].reading_direction, ReadingDirection::RightToLeft);
+        let library = repo.load_library().unwrap();
+        assert_eq!(library.len(), 1);
+        assert_eq!(library[0].1.len(), 1);
+        assert_eq!(library[0].1[0].volume_number, Some(1));
+        assert_eq!(
+            library[0].1[0].reading_direction,
+            ReadingDirection::RightToLeft
+        );
+    }
+
+    #[test]
+    fn loads_a_single_title_by_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let (series, titles) = sample_series_and_titles();
+        repo.save_series(&series, &titles).unwrap();
+
+        let found = repo.load_title("titulo-1").unwrap();
+        assert!(found.is_some());
+        assert_eq!(found.unwrap().display_title, "tomo1");
+
+        let missing = repo.load_title("no-existe").unwrap();
+        assert!(missing.is_none());
+    }
+
+    #[test]
+    fn saves_and_reloads_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let (series, titles) = sample_series_and_titles();
+        repo.save_series(&series, &titles).unwrap();
+
+        assert!(repo.load_progress("titulo-1").unwrap().is_none());
+
+        repo.save_progress(&Progress {
+            title_id: "titulo-1".into(),
+            current_page: 5,
+            total_pages: 42,
+        })
+        .unwrap();
+
+        let progress = repo.load_progress("titulo-1").unwrap().unwrap();
+        assert_eq!(progress.current_page, 5);
+        assert_eq!(progress.total_pages, 42);
+
+        // Guardar de nuevo actualiza en vez de duplicar.
+        repo.save_progress(&Progress {
+            title_id: "titulo-1".into(),
+            current_page: 6,
+            total_pages: 42,
+        })
+        .unwrap();
+        assert_eq!(repo.load_progress("titulo-1").unwrap().unwrap().current_page, 6);
     }
 }

@@ -29,7 +29,13 @@ pub fn run() {
     })
     .invoke_handler(tauri::generate_handler![
       commands::scan_library,
-      commands::save_library
+      commands::save_library,
+      commands::load_library,
+      commands::get_title,
+      commands::list_pages,
+      commands::read_page,
+      commands::save_progress,
+      commands::load_progress
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

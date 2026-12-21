@@ -1,6 +1,6 @@
 import { chromium, type Page } from '@playwright/test';
 
-/** Encapsula la interacción con la pantalla de biblioteca (input + escaneo). */
+/** Encapsula la interacción con la pantalla de biblioteca (scan + confirmación). */
 export class LibraryRobot {
   private constructor(private readonly page: Page) {}
 
@@ -10,16 +10,33 @@ export class LibraryRobot {
     return new LibraryRobot(page);
   }
 
+  async gotoAdd(): Promise<void> {
+    await this.page.getByRole('link', { name: 'Añadir biblioteca' }).click();
+    await this.page.locator('input[type="text"]').waitFor();
+  }
+
   async setRootPath(path: string): Promise<void> {
-    await this.page.locator('input[type="text"]').fill(path);
+    await this.page.locator('.scan-form input[type="text"]').fill(path);
   }
 
   async clickScan(): Promise<void> {
-    await this.page.locator('button', { hasText: /Escanear|Escaneando/ }).click();
+    await this.page.locator('.scan-form button').click();
   }
 
-  seriesHeadings() {
-    return this.page.locator('article h2');
+  async clickConfirmAndSave(): Promise<void> {
+    await this.page.getByRole('button', { name: /Confirmar y guardar|Guardando/ }).click();
+  }
+
+  seriesNameInputs() {
+    return this.page.locator('.group .series-name');
+  }
+
+  titleRows() {
+    return this.page.locator('.group li');
+  }
+
+  seriesHeadingsOnLibraryPage() {
+    return this.page.locator('.series h3');
   }
 
   errorMessage() {

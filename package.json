@@ -2,6 +2,7 @@
   "name": "longbox-ui",
   "version": "0.0.0",
   "scripts": {
+    "postinstall": "node scripts/copy-pdf-worker.mjs",
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
@@ -31,6 +32,7 @@
     "@angular/platform-browser": "^20.3.0",
     "@angular/router": "^20.3.0",
     "@tauri-apps/api": "^2.13.0",
+    "pdfjs-dist": "^4.10.38",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.0"

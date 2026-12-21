@@ -45,3 +45,6 @@ Thumbs.db
 # Playwright
 /test-results
 /playwright-report
+
+# Copiado por scripts/copy-pdf-worker.mjs en postinstall, no es fuente propia
+/public/pdf.worker.min.mjs

@@ -1,11 +1,15 @@
 // Comandos Tauri expuestos al frontend Angular. Cada uno delega en un
 // puerto (ports::), nunca contiene lógica de negocio directamente.
+use crate::adapters::archive_reader::ComicArchiveReader;
 use crate::adapters::fs_scanner::FsScanner;
 use crate::adapters::sqlite_repo::SqliteRepo;
+use crate::domain::progress::Progress;
 use crate::domain::series::Series;
 use crate::domain::title::{FileFormat, ReadingDirection, Title};
-use crate::ports::{LibraryRepository, LibraryScanner};
+use crate::ports::{ArchiveReader, LibraryRepository, LibraryScanner};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
+use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
@@ -75,10 +79,44 @@ pub struct SeriesDto {
     pub titles: Vec<TitleDto>,
 }
 
+#[derive(Serialize, Deserialize, Clone)]
+pub struct ProgressDto {
+    pub title_id: String,
+    pub current_page: u32,
+    pub total_pages: u32,
+}
+
 fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("longbox.sqlite3"))
+}
+
+fn series_dtos_to_pairs(series_list: &[SeriesDto]) -> Vec<(Series, Vec<Title>)> {
+    series_list
+        .iter()
+        .map(|dto| {
+            let series = Series {
+                id: dto.id.clone(),
+                name: dto.name.clone(),
+                display_order: dto.display_order,
+            };
+            let titles: Vec<Title> = dto.titles.iter().map(Title::from).collect();
+            (series, titles)
+        })
+        .collect()
+}
+
+fn pairs_to_series_dtos(pairs: Vec<(Series, Vec<Title>)>) -> Vec<SeriesDto> {
+    pairs
+        .into_iter()
+        .map(|(series, titles)| SeriesDto {
+            id: series.id,
+            name: series.name,
+            display_order: series.display_order,
+            titles: titles.iter().map(TitleDto::from).collect(),
+        })
+        .collect()
 }
 
 /// Escanea una carpeta raíz y propone una agrupación en series — no
@@ -86,15 +124,7 @@ fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn scan_library(root_path: String) -> Result<Vec<SeriesDto>, String> {
     let found = FsScanner.scan(&root_path)?;
-    Ok(found
-        .iter()
-        .map(|(series, titles)| SeriesDto {
-            id: series.id.clone(),
-            name: series.name.clone(),
-            display_order: series.display_order,
-            titles: titles.iter().map(TitleDto::from).collect(),
-        })
-        .collect())
+    Ok(pairs_to_series_dtos(found))
 }
 
 /// Persiste en SQLite local la organización ya confirmada/corregida por
@@ -102,14 +132,56 @@ pub fn scan_library(root_path: String) -> Result<Vec<SeriesDto>, String> {
 #[tauri::command]
 pub fn save_library(app: AppHandle, series_list: Vec<SeriesDto>) -> Result<(), String> {
     let repo = SqliteRepo::new(db_path(&app)?);
-    for series_dto in &series_list {
-        let series = Series {
-            id: series_dto.id.clone(),
-            name: series_dto.name.clone(),
-            display_order: series_dto.display_order,
-        };
-        let titles: Vec<Title> = series_dto.titles.iter().map(Title::from).collect();
+    for (series, titles) in series_dtos_to_pairs(&series_list) {
         repo.save_series(&series, &titles)?;
     }
     Ok(())
+}
+
+/// Carga la biblioteca ya guardada (para la pantalla principal).
+#[tauri::command]
+pub fn load_library(app: AppHandle) -> Result<Vec<SeriesDto>, String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    Ok(pairs_to_series_dtos(repo.load_library()?))
+}
+
+/// Un único título por id (para abrir el lector directamente).
+#[tauri::command]
+pub fn get_title(app: AppHandle, title_id: String) -> Result<Option<TitleDto>, String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    Ok(repo.load_title(&title_id)?.as_ref().map(TitleDto::from))
+}
+
+/// Lista los nombres de página de un CBR/CBZ (no aplica a PDF).
+#[tauri::command]
+pub fn list_pages(file_path: String) -> Result<Vec<String>, String> {
+    ComicArchiveReader.list_pages(&file_path)
+}
+
+/// Bytes de una página de CBR/CBZ, codificados en base64 para cruzar el
+/// puente de Tauri sin reventar el tamaño del JSON de golpe.
+#[tauri::command]
+pub fn read_page(file_path: String, page_name: String) -> Result<String, String> {
+    let bytes = ComicArchiveReader.read_page(&file_path, &page_name)?;
+    Ok(STANDARD.encode(bytes))
+}
+
+#[tauri::command]
+pub fn save_progress(app: AppHandle, progress: ProgressDto) -> Result<(), String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    repo.save_progress(&Progress {
+        title_id: progress.title_id,
+        current_page: progress.current_page,
+        total_pages: progress.total_pages,
+    })
+}
+
+#[tauri::command]
+pub fn load_progress(app: AppHandle, title_id: String) -> Result<Option<ProgressDto>, String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    Ok(repo.load_progress(&title_id)?.map(|p| ProgressDto {
+        title_id: p.title_id,
+        current_page: p.current_page,
+        total_pages: p.total_pages,
+    }))
 }

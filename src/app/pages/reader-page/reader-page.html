@@ -1,0 +1,29 @@
+<div class="reader-page">
+  <header>
+    <a routerLink="/">Volver</a>
+    <h2>{{ title()?.display_title }}</h2>
+  </header>
+
+  @if (loading()) {
+    <p>Cargando…</p>
+  }
+
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+
+  <div class="page-view">
+    <canvas #canvas [style.display]="title()?.file_format === 'pdf' ? 'block' : 'none'"></canvas>
+    @if (imageSrc()) {
+      <img [src]="imageSrc()" alt="página {{ currentPage() }}" />
+    }
+  </div>
+
+  @if (!loading() && !error()) {
+    <nav class="controls" [class.rtl]="title()?.reading_direction === 'rtl'">
+      <button type="button" (click)="previous()" [disabled]="currentPage() <= 1">← Anterior</button>
+      <span>Página {{ currentPage() }} / {{ totalPages() }}</span>
+      <button type="button" (click)="next()" [disabled]="currentPage() >= totalPages()">Siguiente →</button>
+    </nav>
+  }
+</div>

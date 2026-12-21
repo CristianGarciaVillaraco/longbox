@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "longbox",
   "version": "0.1.0",
-  "identifier": "dev.longbox.app",
+  "identifier": "dev.longbox.reader",
   "build": {
     "frontendDist": "../dist/longbox-ui/browser",
     "devUrl": "http://localhost:4200",
@@ -20,7 +20,11 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["**"]
+      }
     }
   },
   "bundle": {

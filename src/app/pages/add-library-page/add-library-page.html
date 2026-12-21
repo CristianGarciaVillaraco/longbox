@@ -1,0 +1,77 @@
+<div class="add-library-page">
+  <header>
+    <h2>Añadir biblioteca</h2>
+    <a routerLink="/">Volver</a>
+  </header>
+
+  <section class="scan-form">
+    <label>
+      Carpeta raíz
+      <input
+        type="text"
+        [value]="rootPath()"
+        (input)="setRootPath($any($event.target).value)"
+      />
+    </label>
+    <button type="button" (click)="scan()" [disabled]="scanning()">
+      {{ scanning() ? 'Escaneando…' : 'Escanear' }}
+    </button>
+  </section>
+
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+
+  @if (scanned()) {
+    <section class="confirm">
+      <p class="hint">
+        Revisa y corrige antes de guardar: nada se persiste todavía. Puedes renombrar una
+        serie, mover un título suelto a otra serie escribiendo su nombre, o editar el título
+        mostrado (el nombre de archivo original siempre se ve al lado).
+      </p>
+
+      @for (group of groups(); track group.name) {
+        <article class="group">
+          <input
+            class="series-name"
+            type="text"
+            [value]="group.name"
+            (change)="renameSeries(group.name, $any($event.target).value)"
+          />
+          <ul>
+            @for (t of group.titles; track t.id) {
+              <li>
+                <input
+                  class="display-title"
+                  type="text"
+                  [value]="t.display_title"
+                  (change)="setDisplayTitle(t.id, $any($event.target).value)"
+                />
+                <span class="original" [title]="t.original_filename">{{ t.original_filename }}</span>
+                <span class="format">[{{ t.file_format }}]</span>
+                <select
+                  [value]="t.reading_direction"
+                  (change)="setReadingDirection(t.id, $any($event.target).value)"
+                >
+                  <option value="ltr">izq→der (cómic)</option>
+                  <option value="rtl">der→izq (manga)</option>
+                </select>
+                <input
+                  class="move-to"
+                  type="text"
+                  placeholder="mover a serie…"
+                  [value]="t.series_name"
+                  (change)="moveTitle(t.id, $any($event.target).value)"
+                />
+              </li>
+            }
+          </ul>
+        </article>
+      }
+
+      <button type="button" (click)="confirmAndSave()" [disabled]="saving()">
+        {{ saving() ? 'Guardando…' : 'Confirmar y guardar' }}
+      </button>
+    </section>
+  }
+</div>

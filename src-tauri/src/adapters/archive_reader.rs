@@ -32,36 +32,78 @@ fn sniff_format(path: &Path) -> Result<FileFormat, String> {
     }
 }
 
+/// Páginas de imagen con su índice original en el archivo — hace falta el
+/// índice porque la búsqueda por nombre de `unrar-rs` no siempre casa con
+/// cómo WinRAR normaliza las rutas internas (separadores) de RAR reales.
+fn collect_pages(path: &Path) -> Result<(FileFormat, Vec<(usize, String)>), String> {
+    let format = sniff_format(path)?;
+    let mut pages: Vec<(usize, String)> = match format {
+        FileFormat::Zip => {
+            let file = File::open(path).map_err(|e| e.to_string())?;
+            let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+            (0..archive.len())
+                .filter_map(|i| {
+                    let entry = archive.by_index(i).ok()?;
+                    let name = entry.name().ok()?.into_owned();
+                    Some((i, name))
+                })
+                .filter(|(_, name)| is_image(name))
+                .collect()
+        }
+        FileFormat::Rar => {
+            let file = File::open(path).map_err(|e| e.to_string())?;
+            let archive = unrar_rs::RarArchive::open(file).map_err(|e| e.to_string())?;
+            archive
+                .entries()
+                .enumerate()
+                .filter(|(_, entry)| is_image(&entry.name))
+                .map(|(i, entry)| (i, entry.name.clone()))
+                .collect()
+        }
+        FileFormat::Pdf => {
+            return Err("el PDF no pasa por ArchiveReader, se sirve directo al frontend".into());
+        }
+    };
+    pages.sort_by(|a, b| a.1.cmp(&b.1));
+    Ok((format, pages))
+}
+
 impl ArchiveReader for ComicArchiveReader {
     fn list_pages(&self, file_path: &str) -> Result<Vec<String>, String> {
+        let (_, pages) = collect_pages(Path::new(file_path))?;
+        Ok(pages.into_iter().map(|(_, name)| name).collect())
+    }
+
+    fn read_page(&self, file_path: &str, page_name: &str) -> Result<Vec<u8>, String> {
         let path = Path::new(file_path);
-        let mut pages: Vec<String> = match sniff_format(path)? {
+        let (format, pages) = collect_pages(path)?;
+        let (index, _) = pages
+            .into_iter()
+            .find(|(_, name)| name == page_name)
+            .ok_or_else(|| format!("página \"{page_name}\" no encontrada en {}", path.display()))?;
+
+        match format {
             FileFormat::Zip => {
                 let file = File::open(path).map_err(|e| e.to_string())?;
                 let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
-                (0..archive.len())
-                    .filter_map(|i| {
-                        let entry = archive.by_index(i).ok()?;
-                        entry.name().ok().map(|name| name.into_owned())
-                    })
-                    .filter(|name| is_image(name))
-                    .collect()
+                let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
+                let mut bytes = Vec::new();
+                entry.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+                Ok(bytes)
             }
             FileFormat::Rar => {
                 let file = File::open(path).map_err(|e| e.to_string())?;
-                let archive = unrar_rs::RarArchive::open(file).map_err(|e| e.to_string())?;
+                let mut archive = unrar_rs::RarArchive::open(file).map_err(|e| e.to_string())?;
+                let mut bytes = Vec::new();
                 archive
-                    .entries()
-                    .filter(|entry| is_image(&entry.name))
-                    .map(|entry| entry.name.clone())
-                    .collect()
+                    .by_index(index)
+                    .map_err(|e| e.to_string())?
+                    .copy_to(&mut bytes)
+                    .map_err(|e| e.to_string())?;
+                Ok(bytes)
             }
-            FileFormat::Pdf => {
-                return Err("el PDF no pasa por ArchiveReader, se sirve directo al frontend".into());
-            }
-        };
-        pages.sort();
-        Ok(pages)
+            FileFormat::Pdf => unreachable!("filtrado antes en collect_pages"),
+        }
     }
 }
 
@@ -90,17 +132,40 @@ mod tests {
         assert_eq!(pages, vec!["page1.jpg", "page10.jpg", "page2.jpg"]);
     }
 
+    #[test]
+    fn reads_the_bytes_of_a_specific_page_in_a_cbz() {
+        let dir = tempfile::tempdir().unwrap();
+        let cbz_path = dir.path().join("tomo.cbz");
+
+        let file = File::create(&cbz_path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        writer.start_file("page1.jpg", options).unwrap();
+        writer.write_all(b"contenido-de-la-pagina-1").unwrap();
+        writer.finish().unwrap();
+
+        let reader = ComicArchiveReader;
+        let bytes = reader
+            .read_page(cbz_path.to_str().unwrap(), "page1.jpg")
+            .unwrap();
+
+        assert_eq!(bytes, b"contenido-de-la-pagina-1");
+    }
+
     /// Validación manual contra un CBR real de la biblioteca del usuario
     /// (RAR de verdad, confirmado por magic bytes). Se lanza a propósito
     /// con `cargo test -- --ignored`.
     #[test]
     #[ignore]
-    fn lists_pages_of_a_real_cbr() {
+    fn lists_and_reads_pages_of_a_real_cbr() {
         let path = r"C:\library\comics\bersek manga\Berserk - Tomo 37 (#325-333).cbr";
         let reader = ComicArchiveReader;
         let pages = reader.list_pages(path).unwrap();
-
         println!("{} páginas en {}", pages.len(), path);
         assert!(!pages.is_empty());
+
+        let bytes = reader.read_page(path, &pages[0]).unwrap();
+        println!("primera página ({}): {} bytes", pages[0], bytes.len());
+        assert!(!bytes.is_empty());
     }
 }
