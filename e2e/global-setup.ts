@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const CDP_VERSION_URL = 'http://localhost:9222/json/version';
@@ -19,7 +21,15 @@ async function waitForCdp(timeoutMs = 20_000): Promise<void> {
 }
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
-  const child: ChildProcess = spawn(BINARY_PATH, [], { stdio: 'ignore' });
+  // DB propia y desechable por tanda de e2e — nunca la SQLite real de
+  // desarrollo (antes se mezclaban y dejaba series de prueba residuales).
+  const dbDir = mkdtempSync(path.join(tmpdir(), 'longbox-e2e-db-'));
+  const dbPath = path.join(dbDir, 'longbox.sqlite3');
+
+  const child: ChildProcess = spawn(BINARY_PATH, [], {
+    stdio: 'ignore',
+    env: { ...process.env, LONGBOX_DB_PATH: dbPath }
+  });
 
   try {
     await waitForCdp();
@@ -30,5 +40,6 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
   return async () => {
     child.kill();
+    rmSync(dbDir, { recursive: true, force: true });
   };
 }

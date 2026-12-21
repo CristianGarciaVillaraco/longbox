@@ -5,10 +5,7 @@ import path from 'node:path';
 import { LibraryRobot } from '../robots/library.robot';
 
 test('escanea, confirma y guarda una carpeta real agrupada por carpeta inmediata', async () => {
-  // Nombre único por ejecución: la app persiste en la SQLite real de
-  // desarrollo (no hay DB de test aislada), así que un nombre fijo
-  // acumularía títulos de ejecuciones anteriores y rompería la aserción.
-  const seriesName = `serie de prueba ${Date.now()}`;
+  const seriesName = 'serie de prueba';
   const root = mkdtempSync(path.join(tmpdir(), 'longbox-e2e-'));
   const seriesDir = path.join(root, seriesName);
   mkdirSync(seriesDir);
@@ -26,7 +23,5 @@ test('escanea, confirma y guarda una carpeta real agrupada por carpeta inmediata
   await app.clickConfirmAndSave();
 
   // Guardar navega de vuelta a la biblioteca y debe verse ya persistido.
-  await expect(
-    app.seriesHeadingsOnLibraryPage().filter({ hasText: seriesName })
-  ).toHaveText(seriesName);
+  await expect(app.seriesHeadingsOnLibraryPage()).toHaveText(seriesName);
 });

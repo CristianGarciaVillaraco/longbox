@@ -109,7 +109,17 @@ pub struct SeriesDto {
     pub titles: Vec<TitleDto>,
 }
 
+/// El harness e2e fija `LONGBOX_DB_PATH` para que los tests nunca toquen
+/// la SQLite real de desarrollo (antes se mezclaban y había que limpiar
+/// datos de prueba a mano cada dos por tres).
 fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Ok(override_path) = std::env::var("LONGBOX_DB_PATH") {
+        let path = PathBuf::from(override_path);
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        return Ok(path);
+    }
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("longbox.sqlite3"))
