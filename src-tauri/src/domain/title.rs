@@ -1,14 +1,17 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileFormat {
     Pdf,
     Rar,
     Zip,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadingDirection {
     LeftToRight,
     RightToLeft,
 }
 
+#[derive(Debug, Clone)]
 pub struct Title {
     pub id: String,
     pub series_id: String,

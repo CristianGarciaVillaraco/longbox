@@ -1,3 +1,4 @@
+#[derive(Debug, Clone)]
 pub struct Series {
     pub id: String,
     pub name: String,

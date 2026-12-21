@@ -1,11 +1,237 @@
 use crate::domain::series::Series;
-use crate::domain::title::Title;
+use crate::domain::title::{FileFormat, ReadingDirection, Title};
 use crate::ports::LibraryScanner;
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+use walkdir::WalkDir;
 
 pub struct FsScanner;
 
+const CANDIDATE_EXTENSIONS: [&str; 5] = ["pdf", "cbr", "cbz", "rar", "zip"];
+
+/// Detecta el formato real por los primeros bytes del archivo — nunca por
+/// la extensión, porque un .cbr puede ser RAR real o un ZIP renombrado.
+fn sniff_format(path: &Path) -> Option<FileFormat> {
+    let mut file = File::open(path).ok()?;
+    let mut header = [0u8; 8];
+    let read = file.read(&mut header).ok()?;
+    let header = &header[..read];
+
+    if header.starts_with(b"%PDF") {
+        Some(FileFormat::Pdf)
+    } else if header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06") {
+        Some(FileFormat::Zip)
+    } else if header.starts_with(b"Rar!\x1a\x07") {
+        Some(FileFormat::Rar)
+    } else {
+        None
+    }
+}
+
+/// Primer número que aparece en el nombre de archivo, usado como pista de
+/// volumen y como clave de orden natural (evita que "10" ordene antes que
+/// "2").
+fn extract_leading_number(stem: &str) -> Option<u32> {
+    let mut digits = String::new();
+    let mut started = false;
+    for ch in stem.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+            started = true;
+        } else if started {
+            break;
+        }
+    }
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse().ok()
+    }
+}
+
+fn has_candidate_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| CANDIDATE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
 impl LibraryScanner for FsScanner {
-    fn scan(&self, _root_path: &str) -> Result<Vec<(Series, Vec<Title>)>, String> {
-        todo!("recorrer root_path, detectar PDF/CBR/CBZ por magic bytes y proponer agrupación")
+    fn scan(&self, root_path: &str) -> Result<Vec<(Series, Vec<Title>)>, String> {
+        let root = Path::new(root_path);
+        if !root.is_dir() {
+            return Err(format!("{root_path} no es una carpeta válida"));
+        }
+
+        // La carpeta inmediata que contiene cada archivo es la serie
+        // candidata; el usuario confirma/corrige esto en la UI, nunca se
+        // persiste directamente.
+        let mut by_series_dir: BTreeMap<String, Vec<Title>> = BTreeMap::new();
+
+        for entry in WalkDir::new(root).into_iter().filter_map(|e| e.ok()) {
+            if !entry.file_type().is_file() || !has_candidate_extension(entry.path()) {
+                continue;
+            }
+            let path = entry.path();
+            let Some(format) = sniff_format(path) else {
+                continue;
+            };
+            let Some(parent) = path.parent() else {
+                continue;
+            };
+
+            let original_filename = entry.file_name().to_string_lossy().to_string();
+            let stem = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| original_filename.clone());
+            let volume_number = extract_leading_number(&stem);
+            let series_key = parent.to_string_lossy().to_string();
+
+            let title = Title {
+                id: path.to_string_lossy().to_string(),
+                series_id: series_key.clone(),
+                file_path: path.to_string_lossy().to_string(),
+                file_format: format,
+                original_filename,
+                display_title: stem,
+                volume_number,
+                reading_direction: ReadingDirection::LeftToRight,
+            };
+
+            by_series_dir.entry(series_key).or_default().push(title);
+        }
+
+        let mut result: Vec<(Series, Vec<Title>)> = by_series_dir
+            .into_iter()
+            .map(|(series_dir, mut titles)| {
+                titles.sort_by(|a, b| match (a.volume_number, b.volume_number) {
+                    (Some(x), Some(y)) => x
+                        .cmp(&y)
+                        .then_with(|| a.original_filename.cmp(&b.original_filename)),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => a.original_filename.cmp(&b.original_filename),
+                });
+
+                let name = Path::new(&series_dir)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| series_dir.clone());
+
+                (
+                    Series {
+                        id: series_dir,
+                        name,
+                        display_order: 0,
+                    },
+                    titles,
+                )
+            })
+            .collect();
+
+        result.sort_by(|(a, _), (b, _)| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        for (index, (series, _)) in result.iter_mut().enumerate() {
+            series.display_order = index as i32;
+        }
+
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::io::Write;
+
+    fn write_file(path: &Path, bytes: &[u8]) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut file = File::create(path).unwrap();
+        file.write_all(bytes).unwrap();
+    }
+
+    #[test]
+    fn groups_by_parent_folder_and_sorts_numerically() {
+        let dir = tempfile::tempdir().unwrap();
+        let series_dir = dir.path().join("bersek manga");
+
+        write_file(
+            &series_dir.join("Berserk - Tomo 2 - Absorbiendo Mangas.pdf"),
+            b"%PDF-1.4 fake",
+        );
+        write_file(
+            &series_dir.join("Berserk - Tomo 10 - Absorbiendo Mangas.pdf"),
+            b"%PDF-1.4 fake",
+        );
+        write_file(
+            &series_dir.join("Berserk - Tomo 37 (#325-333).cbr"),
+            b"Rar!\x1a\x07\x00fake",
+        );
+        // Archivo que no es ni PDF ni RAR/ZIP reconocible: se ignora.
+        write_file(&series_dir.join("portada.jpg"), b"\xff\xd8\xff\xe0fake");
+
+        let scanner = FsScanner;
+        let result = scanner.scan(dir.path().to_str().unwrap()).unwrap();
+
+        assert_eq!(result.len(), 1);
+        let (series, titles) = &result[0];
+        assert_eq!(series.name, "bersek manga");
+        assert_eq!(titles.len(), 3);
+        assert_eq!(titles[0].volume_number, Some(2));
+        assert_eq!(titles[1].volume_number, Some(10));
+        assert_eq!(titles[2].volume_number, Some(37));
+        assert_eq!(titles[2].file_format, FileFormat::Rar);
+    }
+
+    #[test]
+    fn detects_cbr_extension_that_is_actually_zip() {
+        let dir = tempfile::tempdir().unwrap();
+        let series_dir = dir.path().join("renombrado");
+        write_file(
+            &series_dir.join("tomo-1.cbr"),
+            b"PK\x03\x04fake-zip-body",
+        );
+
+        let scanner = FsScanner;
+        let result = scanner.scan(dir.path().to_str().unwrap()).unwrap();
+
+        assert_eq!(result[0].1[0].file_format, FileFormat::Zip);
+    }
+
+    #[test]
+    fn ignores_unrecognized_files_even_with_candidate_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let series_dir = dir.path().join("basura");
+        write_file(&series_dir.join("no-es-comic.pdf"), b"esto no es un pdf");
+
+        let scanner = FsScanner;
+        let result = scanner.scan(dir.path().to_str().unwrap()).unwrap();
+
+        assert!(result.is_empty());
+    }
+
+    /// Validación manual contra la biblioteca real del usuario. No se
+    /// ejecuta en el test suite normal porque depende de una ruta de esta
+    /// máquina; se lanza a propósito con `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn scans_real_user_library() {
+        let scanner = FsScanner;
+        let result = scanner.scan(r"C:\library\comics").unwrap();
+
+        for (series, titles) in &result {
+            println!("== {} ({} títulos) ==", series.name, titles.len());
+            for title in titles {
+                println!(
+                    "  [{:?}] vol={:?} {}",
+                    title.file_format, title.volume_number, title.original_filename
+                );
+            }
+        }
+
+        assert_eq!(result.len(), 2, "se esperaban 2 series (bersek manga, Invincibol pdf)");
     }
 }
