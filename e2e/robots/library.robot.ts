@@ -11,7 +11,7 @@ export class LibraryRobot {
   }
 
   async gotoAdd(): Promise<void> {
-    await this.page.getByRole('link', { name: 'Añadir' }).click();
+    await this.page.locator('.add-button').click();
     await this.page.locator('.roots').waitFor();
   }
 
@@ -31,7 +31,7 @@ export class LibraryRobot {
     // puede tirar abajo el target de CDP. Re-entra a /add navegando
     // dentro de la SPA para que ngOnInit vuelva a pedir las roots.
     await this.page.getByRole('link', { name: 'Volver' }).click();
-    await this.page.getByRole('link', { name: 'Añadir' }).click();
+    await this.page.locator('.add-button').click();
     await this.page.locator('.roots').waitFor();
   }
 

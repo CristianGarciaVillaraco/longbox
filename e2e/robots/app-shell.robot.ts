@@ -11,7 +11,8 @@ export class AppShellRobot {
     return new AppShellRobot(page);
   }
 
+  /** Cabecera de la biblioteca (ruta inicial) — no hay chrome propio de la app. */
   heading() {
-    return this.page.locator('h1').first();
+    return this.page.locator('h2').first();
   }
 }
