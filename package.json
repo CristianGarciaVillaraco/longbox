@@ -7,7 +7,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test:e2e": "playwright test --config=e2e/playwright.config.ts"
   },
   "prettier": {
     "printWidth": 100,
@@ -37,6 +38,7 @@
     "@angular/build": "^20.3.43",
     "@angular/cli": "^20.3.43",
     "@angular/compiler-cli": "^20.3.0",
+    "@playwright/test": "^1.49.0",
     "@tauri-apps/cli": "^2.13.1",
     "@types/jasmine": "~5.1.0",
     "jasmine-core": "~5.9.0",

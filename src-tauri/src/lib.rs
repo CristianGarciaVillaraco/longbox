@@ -5,6 +5,17 @@ mod ports;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+  // Expone CDP en WebView2 solo en debug/Windows, para que los tests e2e
+  // de Playwright puedan conectarse con chromium.connectOverCDP. No se
+  // activa en builds de release.
+  #[cfg(all(debug_assertions, target_os = "windows"))]
+  unsafe {
+    std::env::set_var(
+      "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+      "--remote-debugging-port=9222",
+    );
+  }
+
   tauri::Builder::default()
     .setup(|app| {
       if cfg!(debug_assertions) {
