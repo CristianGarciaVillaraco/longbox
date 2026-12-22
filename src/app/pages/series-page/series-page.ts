@@ -1,14 +1,28 @@
-import { CdkDrag, CdkDragDrop, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { CdkDrag, CdkDragDrop, CdkDragPreview, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { LucideArrowLeft, LucideCheck, LucideGripVertical } from '@lucide/angular';
+import { LucideArrowLeft, LucideCheck, LucideChevronDown, LucideGripVertical } from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
 import { continueReadingTitleId, resolveCoverSrc } from '../../series-progress';
 
+const DIRECTION_LABELS: Record<ReadingDirection, string> = {
+  ltr: 'Occidental (izquierda a derecha)',
+  rtl: 'Manga (derecha a izquierda)'
+};
+
 @Component({
   selector: 'app-series-page',
-  imports: [RouterLink, LucideArrowLeft, LucideGripVertical, LucideCheck, CdkDropList, CdkDrag],
+  imports: [
+    RouterLink,
+    LucideArrowLeft,
+    LucideGripVertical,
+    LucideCheck,
+    LucideChevronDown,
+    CdkDropList,
+    CdkDrag,
+    CdkDragPreview
+  ],
   templateUrl: './series-page.html',
   styleUrl: './series-page.css'
 })
@@ -21,10 +35,20 @@ export class SeriesPage implements OnInit {
   protected readonly series = signal<SeriesDto | null>(null);
   protected readonly titles = signal<TitleDto[]>([]);
   protected readonly coverInput = signal('');
+  protected readonly seriesName = signal('');
   protected readonly readingDirection = signal<ReadingDirection>('ltr');
+  protected readonly directionMenuOpen = signal(false);
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
+  protected readonly justSaved = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  protected readonly directionOptions: { value: ReadingDirection; label: string }[] = [
+    { value: 'ltr', label: DIRECTION_LABELS.ltr },
+    { value: 'rtl', label: DIRECTION_LABELS.rtl }
+  ];
+
+  protected readonly readingDirectionLabel = computed(() => DIRECTION_LABELS[this.readingDirection()]);
 
   protected readonly currentlyReading = computed(() => {
     const series = this.series();
@@ -60,6 +84,7 @@ export class SeriesPage implements OnInit {
       const sorted = [...found.titles].sort((a, b) => a.position - b.position);
       this.titles.set(sorted);
       this.coverInput.set(found.cover ?? '');
+      this.seriesName.set(found.name);
       this.readingDirection.set(sorted[0]?.reading_direction ?? 'ltr');
     } finally {
       this.loading.set(false);
@@ -72,43 +97,70 @@ export class SeriesPage implements OnInit {
 
   setDisplayTitle(titleId: string, value: string): void {
     this.titles.update((all) => all.map((t) => (t.id === titleId ? { ...t, display_title: value } : t)));
+    void this.persist();
+  }
+
+  toggleDirectionMenu(event: Event): void {
+    event.stopPropagation();
+    this.directionMenuOpen.update((open) => !open);
+  }
+
+  @HostListener('document:click')
+  closeDirectionMenu(): void {
+    this.directionMenuOpen.set(false);
   }
 
   setSeriesReadingDirection(value: ReadingDirection): void {
     this.readingDirection.set(value);
+    this.directionMenuOpen.set(false);
+    void this.persist();
   }
 
   drop(event: CdkDragDrop<TitleDto[]>): void {
     const next = [...this.titles()];
     moveItemInArray(next, event.previousIndex, event.currentIndex);
     this.titles.set(next);
+    void this.persist();
   }
 
   setCoverUrl(value: string): void {
     this.coverInput.set(value.trim());
+    void this.persist();
+  }
+
+  setSeriesName(value: string): void {
+    this.seriesName.set(value.trim());
+    void this.persist();
   }
 
   async pickCoverFile(): Promise<void> {
     const path = await this.library.pickImageFile();
     if (!path) return;
     this.coverInput.set(path);
+    void this.persist();
   }
 
-  async saveChanges(): Promise<void> {
+  /** Cada acción (reordenar, renombrar, cambiar portada/sentido de
+   *  lectura) se guarda sola — sin botón "Guardar cambios" explícito,
+   *  por petición directa del usuario. */
+  private async persist(): Promise<void> {
     const series = this.series();
     if (!series) return;
     this.saving.set(true);
     this.error.set(null);
     try {
       const cover = this.coverInput() || undefined;
+      const name = this.seriesName() || series.name;
       const direction = this.readingDirection();
       const titles = this.titles().map((t, index) => ({
         ...t,
         position: index,
         reading_direction: direction
       }));
-      await this.library.save([{ ...series, cover, titles }]);
+      await this.library.save([{ ...series, name, cover, titles }]);
       await this.library.refresh();
+      this.justSaved.set(true);
+      setTimeout(() => this.justSaved.set(false), 1200);
     } catch (err) {
       this.error.set(String(err));
     } finally {
