@@ -72,7 +72,7 @@
 .root-scan {
   width: 100%;
   text-align: left;
-  padding-right: 2.5rem;
+  padding-right: 2.8rem;
   background: var(--surface-raised);
   color: var(--text);
   font-weight: 400;
@@ -87,8 +87,8 @@
   top: 50%;
   right: 0.3rem;
   transform: translateY(-50%);
-  width: 1.9rem;
-  height: 1.9rem;
+  width: 2.2rem;
+  height: 2.2rem;
   padding: 0;
   justify-content: center;
   background: transparent;
@@ -96,8 +96,8 @@
 }
 
 .root-remove svg {
-  width: 15px;
-  height: 15px;
+  width: 18px;
+  height: 18px;
 }
 
 .root-remove:hover {

@@ -1,6 +1,6 @@
 import { Component, HostListener, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { LucideFilter, LucidePlus, LucideSettings } from '@lucide/angular';
+import { LucideFilter, LucidePlus, LucideCog } from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { continueReadingTitleId, resolveCoverSrc, seriesReadFraction, sortSeriesForCatalog } from '../../series-progress';
 
@@ -18,7 +18,7 @@ function hashHue(text: string): number {
 
 @Component({
   selector: 'app-library-page',
-  imports: [RouterLink, LucidePlus, LucideFilter, LucideSettings],
+  imports: [RouterLink, LucidePlus, LucideFilter, LucideCog],
   templateUrl: './library-page.html',
   styleUrl: './library-page.css'
 })
