@@ -31,7 +31,8 @@ body {
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: radial-gradient(ellipse 1200px 800px at 50% -10%, #201e29 0%, var(--bg) 55%);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font);
   font-size: 15px;

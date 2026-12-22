@@ -30,10 +30,13 @@
 }
 
 .icon-button {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  justify-content: center;
   background: var(--surface-raised);
   color: var(--text-muted);
   border: 1px solid var(--border);
-  padding: 0.5rem;
   border-radius: 8px;
 }
 
