@@ -10,8 +10,9 @@ export class LibraryRobot {
     return new LibraryRobot(page);
   }
 
+  /** "Añadir biblioteca" vive embebido dentro de Ajustes, no en su propia ruta. */
   async gotoAdd(): Promise<void> {
-    await this.page.locator('.add-button').click();
+    await this.page.locator('a[data-tooltip="Ajustes"]').click();
     await this.page.locator('.roots').waitFor();
   }
 
@@ -28,10 +29,10 @@ export class LibraryRobot {
       await bridge.invoke('add_root', { path: p });
     }, path);
     // Nada de page.reload(): sobre el protocolo custom de Tauri eso
-    // puede tirar abajo el target de CDP. Re-entra a /add navegando
+    // puede tirar abajo el target de CDP. Re-entra a Ajustes navegando
     // dentro de la SPA para que ngOnInit vuelva a pedir las roots.
     await this.page.getByRole('link', { name: 'Volver' }).click();
-    await this.page.locator('.add-button').click();
+    await this.page.locator('a[data-tooltip="Ajustes"]').click();
     await this.page.locator('.roots').waitFor();
   }
 

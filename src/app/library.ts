@@ -93,4 +93,18 @@ export class LibraryService {
   async saveScreenshot(folder: string, seriesName: string, fileName: string, dataBase64: string): Promise<string> {
     return invoke<string>('save_screenshot', { folder, seriesName, fileName, dataBase64 });
   }
+
+  /** Imágenes sueltas (no recursivo) de una carpeta, en orden natural. */
+  async scanImageFolder(folder: string): Promise<string[]> {
+    return invoke<string[]>('scan_image_folder', { folder });
+  }
+
+  /** Construye un PDF por grupo en esa misma carpeta; devuelve las rutas creadas. */
+  async buildPdfsFromImages(
+    folder: string,
+    groups: { name: string; files: string[] }[],
+    addToLibrary: boolean
+  ): Promise<string[]> {
+    return invoke<string[]>('build_pdfs_from_images', { folder, groups, addToLibrary });
+  }
 }

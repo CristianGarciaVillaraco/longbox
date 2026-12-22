@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { LucideArrowLeft, LucideChevronDown, LucideChevronUp, LucidePlus, LucideX } from '@lucide/angular';
+import { Router } from '@angular/router';
+import { LucideChevronDown, LucideChevronUp, LucidePlus, LucideX } from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { FileFormat, ReadingDirection, SeriesDto } from '../../library.types';
 
@@ -39,7 +39,7 @@ function toDrafts(seriesList: SeriesDto[]): DraftTitle[] {
 
 @Component({
   selector: 'app-add-library-page',
-  imports: [RouterLink, LucideArrowLeft, LucideX, LucidePlus, LucideChevronUp, LucideChevronDown],
+  imports: [LucideX, LucidePlus, LucideChevronUp, LucideChevronDown],
   templateUrl: './add-library-page.html',
   styleUrl: './add-library-page.css'
 })

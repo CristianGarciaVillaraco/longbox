@@ -22,15 +22,17 @@
     </div>
   </section>
 
-  <section class="block">
-    <h3>Lector</h3>
-    <label class="toggle-row">
-      <input type="checkbox" [checked]="pageTurnAnimation()" (change)="toggleAnimation()" />
-      Animación al pasar de página (arrastrar para doblar la página en vez de un cambio directo)
-    </label>
-  </section>
-
   @if (saved()) {
     <p class="saved-msg">Guardado</p>
   }
+
+  <section class="block">
+    <h3>Biblioteca</h3>
+    <app-add-library-page></app-add-library-page>
+  </section>
+
+  <section class="block">
+    <h3>Crear PDF desde imágenes</h3>
+    <app-pdf-creator-page></app-pdf-creator-page>
+  </section>
 </div>

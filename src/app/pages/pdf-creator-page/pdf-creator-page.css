@@ -1,0 +1,134 @@
+:host {
+  display: block;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+
+.folder-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.folder-row input {
+  flex: 1;
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.created {
+  background: var(--surface);
+  border: 1px solid var(--accent-strong);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  margin-top: 1rem;
+}
+
+.created ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.group {
+  margin-top: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.series-name {
+  font-weight: 600;
+  flex: 1;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--accent-strong);
+  font-size: 1.05em;
+}
+
+.series-name:hover,
+.series-name:focus {
+  border-color: var(--border);
+  background: var(--surface-raised);
+}
+
+.count {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.reorder {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.reorder button {
+  width: 1.3rem;
+  height: 1.1rem;
+  padding: 0;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.reorder button svg {
+  width: 13px;
+  height: 13px;
+}
+
+.reorder button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--accent-strong);
+}
+
+.group ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.group li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.group li:first-child {
+  border-top: none;
+}
+
+.original {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 0.85em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-to {
+  width: 10rem;
+}
+
+.confirm > button {
+  margin-top: 1.25rem;
+}

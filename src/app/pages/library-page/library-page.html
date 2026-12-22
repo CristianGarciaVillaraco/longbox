@@ -1,10 +1,29 @@
 <div class="library-page">
   <div class="header">
     <h2>Biblioteca</h2>
+    <div class="search-wrap">
+      <svg lucideSearch class="search-icon"></svg>
+      <input
+        type="text"
+        class="search-input"
+        placeholder="Buscar serie…"
+        [value]="search()"
+        (input)="setSearch($any($event.target).value)"
+      />
+    </div>
     <div class="header-actions">
       <div class="filter-wrap">
-        <button type="button" class="icon-button" (click)="toggleFilterMenu($event)" title="Filtrar">
+        <button
+          type="button"
+          class="icon-button"
+          [class.active]="filter() !== 'all'"
+          (click)="toggleFilterMenu($event)"
+          data-tooltip="Filtrar"
+        >
           <svg lucideFilter></svg>
+          @if (filter() !== 'all') {
+            <span class="active-dot"></span>
+          }
         </button>
         @if (filterMenuOpen()) {
           <div class="filter-menu">
@@ -15,11 +34,8 @@
           </div>
         }
       </div>
-      <a routerLink="/settings" class="icon-button" title="Ajustes">
+      <a routerLink="/settings" class="icon-button" data-tooltip="Ajustes">
         <svg lucideSettings></svg>
-      </a>
-      <a routerLink="/add" class="icon-button add-button" title="Añadir biblioteca">
-        <svg lucidePlus></svg>
       </a>
     </div>
   </div>
@@ -34,25 +50,25 @@
 
   @if (!library.loading() && filteredCards().length === 0) {
     <div class="empty-state">
-      <span class="empty-icon">📚</span>
-      <p>{{ library.library().length === 0 ? 'Tu biblioteca está vacía.' : 'Nada que mostrar con este filtro.' }}</p>
       @if (library.library().length === 0) {
-        <a routerLink="/add">Añade una carpeta para empezar a leer</a>
+        <svg lucideLibraryBig class="empty-icon"></svg>
+        <p>Tu biblioteca está vacía.</p>
+        <a routerLink="/settings">Añade una carpeta para empezar a leer</a>
+      } @else {
+        <svg lucideSearchX class="empty-icon"></svg>
+        <p>{{ search() ? 'Ninguna serie coincide con "' + search() + '".' : 'Nada que mostrar con este filtro.' }}</p>
       }
     </div>
   }
 
   <div class="catalog">
-    @for (card of cards(); track card.series.id; let i = $index, isFirst = $first) {
+    @for (card of cards(); track card.series.id; let i = $index) {
       <div
         class="card"
         [style.animation-delay]="(i * 35) + 'ms'"
       >
-        <div class="card-inner" [class.featured]="isFirst && page() === 0 && card.fractionPercent > 0">
+        <div class="card-inner">
           <div class="cover-wrap">
-            @if (isFirst && page() === 0 && card.fractionPercent > 0) {
-              <span class="continue-badge">Continuar</span>
-            }
             <button
               type="button"
               class="cover-button"
@@ -71,8 +87,8 @@
                 <span class="percent-badge">{{ card.fractionPercent }}%</span>
               }
             </button>
-            <a class="manage" [routerLink]="['/series', card.series.id]" title="Gestionar">
-              <svg lucideCog></svg>
+            <a class="manage" [routerLink]="['/series', card.series.id]" data-tooltip="Gestionar">
+              <svg lucideSettings></svg>
             </a>
           </div>
           <div class="card-footer">

@@ -30,16 +30,40 @@
   gap: 0.75rem;
 }
 
+.search-wrap {
+  position: relative;
+  flex: 1;
+  max-width: 20rem;
+  margin: 0 1.25rem;
+}
+
+.search-icon {
+  position: absolute;
+  top: 50%;
+  left: 0.7rem;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  padding-left: 2.2rem;
+}
+
 .icon-button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 2.25rem;
   height: 2.25rem;
   padding: 0;
-  background: var(--surface-raised);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
+  background: var(--accent);
+  color: #241a0c;
+  border: 1px solid transparent;
   border-radius: 8px;
 }
 
@@ -49,8 +73,25 @@
 }
 
 .icon-button:hover:not(:disabled) {
-  background: var(--border);
-  color: var(--text);
+  background: var(--accent-strong);
+  color: #241a0c;
+}
+
+.icon-button.active {
+  background: var(--accent-strong);
+}
+
+/* Punto de "filtro activo" en la esquina — el icono se queda siempre
+   igual, solo se indica que no estamos viendo todos los títulos. */
+.active-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #241a0c;
+  box-shadow: 0 0 0 2px var(--accent-strong);
 }
 
 .filter-wrap {
@@ -90,18 +131,6 @@
   font-weight: 600;
 }
 
-.add-button {
-  background: var(--accent);
-  color: #241a0c;
-  border-color: transparent;
-}
-
-.add-button:hover {
-  background: var(--accent-strong);
-  color: #241a0c;
-  text-decoration: none;
-}
-
 .pagination {
   display: flex;
   align-items: center;
@@ -126,7 +155,9 @@
 }
 
 .empty-icon {
-  font-size: 2.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--text-muted);
   opacity: 0.7;
 }
 
@@ -146,8 +177,7 @@
 }
 
 /* Un único elemento transformado para que portada + footer se muevan y
-   escalen como una sola pieza — el anillo "featured" envuelve ambos en
-   vez de solo la portada. */
+   escalen como una sola pieza al hacer hover. */
 .card-inner {
   position: relative;
   border-radius: 8px;
@@ -157,30 +187,6 @@
 .card:hover .card-inner {
   transform: translateY(-4px) scale(1.02);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
-}
-
-.card-inner.featured {
-  box-shadow: 0 0 0 2px var(--accent-strong);
-}
-
-.card:hover .card-inner.featured {
-  box-shadow: 0 0 0 2px var(--accent-strong), 0 10px 24px rgba(0, 0, 0, 0.45);
-}
-
-.continue-badge {
-  position: absolute;
-  top: -0.6rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1;
-  background: var(--accent-strong);
-  color: #241a0c;
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 0.15rem 0.5rem;
-  border-radius: 999px;
 }
 
 .cover-wrap {

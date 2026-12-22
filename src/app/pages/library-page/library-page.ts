@@ -1,6 +1,6 @@
 import { Component, HostListener, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { LucideFilter, LucidePlus, LucideCog, LucideSettings } from '@lucide/angular';
+import { LucideFilter, LucideLibraryBig, LucideSearch, LucideSearchX, LucideSettings } from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { continueReadingTitleId, resolveCoverSrc, seriesReadFraction, sortSeriesForCatalog } from '../../series-progress';
 
@@ -18,7 +18,7 @@ function hashHue(text: string): number {
 
 @Component({
   selector: 'app-library-page',
-  imports: [RouterLink, LucidePlus, LucideFilter, LucideCog, LucideSettings],
+  imports: [RouterLink, LucideFilter, LucideSettings, LucideLibraryBig, LucideSearchX, LucideSearch],
   templateUrl: './library-page.html',
   styleUrl: './library-page.css'
 })
@@ -29,6 +29,7 @@ export class LibraryPage implements OnInit {
   protected readonly resolveCoverSrc = resolveCoverSrc;
   protected readonly filter = signal<Filter>('all');
   protected readonly filterMenuOpen = signal(false);
+  protected readonly search = signal('');
   protected readonly page = signal(0);
 
   private readonly allCards = computed(() =>
@@ -43,7 +44,9 @@ export class LibraryPage implements OnInit {
 
   protected readonly filteredCards = computed(() => {
     const filter = this.filter();
+    const query = this.search().trim().toLowerCase();
     return this.allCards().filter((card) => {
+      if (query && !card.series.name.toLowerCase().includes(query)) return false;
       if (filter === 'unread') return card.fractionPercent === 0;
       if (filter === 'in-progress') return card.fractionPercent > 0 && card.fractionPercent < 100;
       if (filter === 'finished') return card.fractionPercent >= 100;
@@ -65,6 +68,11 @@ export class LibraryPage implements OnInit {
   setFilter(filter: Filter): void {
     this.filter.set(filter);
     this.filterMenuOpen.set(false);
+    this.page.set(0);
+  }
+
+  setSearch(value: string): void {
+    this.search.set(value);
     this.page.set(0);
   }
 
