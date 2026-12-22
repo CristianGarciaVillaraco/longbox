@@ -80,4 +80,17 @@ export class LibraryService {
     });
     return typeof result === 'string' ? result : null;
   }
+
+  async getSetting(key: string): Promise<string | null> {
+    return invoke<string | null>('get_setting', { key });
+  }
+
+  async setSetting(key: string, value: string): Promise<void> {
+    await invoke('set_setting', { key, value });
+  }
+
+  /** Guarda una captura de página; devuelve la ruta final en disco. */
+  async saveScreenshot(folder: string, seriesName: string, fileName: string, dataBase64: string): Promise<string> {
+    return invoke<string>('save_screenshot', { folder, seriesName, fileName, dataBase64 });
+  }
 }

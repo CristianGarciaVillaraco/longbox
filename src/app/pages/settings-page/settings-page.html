@@ -1,0 +1,36 @@
+<div class="settings-page">
+  <header class="header">
+    <a routerLink="/" class="back-link">
+      <svg lucideArrowLeft></svg>
+      Volver
+    </a>
+    <h2>Ajustes</h2>
+  </header>
+
+  <section class="block">
+    <h3>Capturas de página</h3>
+    <p class="hint">
+      Carpeta donde se guardan las páginas capturadas desde el lector. Cada serie crea su
+      propia subcarpeta dentro de esta.
+    </p>
+    <div class="folder-row">
+      <input type="text" readonly [value]="screenshotsFolder() || 'Sin configurar'" />
+      <button type="button" (click)="pickScreenshotsFolder()">
+        <svg lucideFolderOpen></svg>
+        Elegir carpeta…
+      </button>
+    </div>
+  </section>
+
+  <section class="block">
+    <h3>Lector</h3>
+    <label class="toggle-row">
+      <input type="checkbox" [checked]="pageTurnAnimation()" (change)="toggleAnimation()" />
+      Animación al pasar de página (arrastrar para doblar la página en vez de un cambio directo)
+    </label>
+  </section>
+
+  @if (saved()) {
+    <p class="saved-msg">Guardado</p>
+  }
+</div>

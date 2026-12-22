@@ -7,27 +7,57 @@
     <p class="error">{{ error() }}</p>
   }
 
-  <div class="page-view" (click)="onPageClick($event)">
-    <div #frame class="frame">
-      <canvas #canvas [style.display]="title()?.file_format === 'pdf' ? 'block' : 'none'"></canvas>
-      @if (imageSrc()) {
-        <img [src]="imageSrc()" alt="página {{ currentPage() }}" />
-      }
+  <div
+    class="page-view"
+    (wheel)="onWheel($event)"
+    (pointerdown)="onPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp($event)"
+    (pointerleave)="onPointerUp($event)"
+  >
+    <div
+      class="zoom-wrap"
+      [style.transform]="'translate(' + panX() + 'px, ' + panY() + 'px) scale(' + zoom() + ')'"
+    >
+      <div
+        #frame
+        class="frame"
+        [class.dragging]="isDragging()"
+        [style.transform]="'rotateY(' + dragAngle() + 'deg)'"
+      >
+        <canvas #canvas [style.display]="title()?.file_format === 'pdf' ? 'block' : 'none'"></canvas>
+        @if (imageSrc()) {
+          <img [src]="imageSrc()" alt="página {{ currentPage() }}" />
+        }
+      </div>
     </div>
   </div>
 
   @if (!loading() && !error()) {
-    <div class="hud" [class.rtl]="title()?.reading_direction === 'rtl'">
-      <a routerLink="/" class="hud-back" title="Volver">
+    <div class="info-pill">{{ title()?.display_title }} · {{ currentPage() }}/{{ totalPages() }}</div>
+
+    <nav class="side-rail">
+      <a routerLink="/" class="rail-btn" title="Volver al inicio">
         <svg lucideHome></svg>
       </a>
-      <button type="button" class="hud-arrow" (click)="advance(-1)" [disabled]="currentPage() <= 1">
+      <button type="button" class="rail-btn" (click)="advance(-1)" [disabled]="currentPage() <= 1" title="Anterior">
         <svg lucideChevronLeft></svg>
       </button>
-      <span class="hud-label">{{ title()?.display_title }} · {{ currentPage() }}/{{ totalPages() }}</span>
-      <button type="button" class="hud-arrow" (click)="advance(1)" [disabled]="currentPage() >= totalPages()">
+      <button type="button" class="rail-btn" (click)="advance(1)" [disabled]="currentPage() >= totalPages()" title="Siguiente">
         <svg lucideChevronRight></svg>
       </button>
-    </div>
+      <button type="button" class="rail-btn" (click)="captureCurrentPage()" title="Capturar página">
+        <svg lucideCamera></svg>
+      </button>
+      @if (zoom() > 1) {
+        <button type="button" class="rail-btn" (click)="resetZoom()" title="Quitar zoom">
+          <svg lucideZoomOut></svg>
+        </button>
+      }
+    </nav>
+
+    @if (captureMsg(); as msg) {
+      <div class="capture-toast">{{ msg }}</div>
+    }
   }
 </div>

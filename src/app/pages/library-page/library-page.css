@@ -145,8 +145,26 @@
   animation: fade-in-up 0.35s ease forwards;
 }
 
-.cover-button.featured {
+/* Un único elemento transformado para que portada + footer se muevan y
+   escalen como una sola pieza — el anillo "featured" envuelve ambos en
+   vez de solo la portada. */
+.card-inner {
+  position: relative;
+  border-radius: 8px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.card:hover .card-inner {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+.card-inner.featured {
   box-shadow: 0 0 0 2px var(--accent-strong);
+}
+
+.card:hover .card-inner.featured {
+  box-shadow: 0 0 0 2px var(--accent-strong), 0 10px 24px rgba(0, 0, 0, 0.45);
 }
 
 .continue-badge {
@@ -163,7 +181,6 @@
   letter-spacing: 0.04em;
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
-  transition: transform 0.15s ease;
 }
 
 .cover-wrap {
@@ -179,20 +196,6 @@
   border-radius: 8px 8px 0 0;
   overflow: hidden;
   cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.card:hover .cover-button {
-  transform: translateY(-4px) scale(1.02);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
-}
-
-.card:hover .cover-button.featured {
-  box-shadow: 0 0 0 2px var(--accent-strong), 0 10px 24px rgba(0, 0, 0, 0.45);
-}
-
-.card:hover .continue-badge {
-  transform: translateX(-50%) translateY(-4px) scale(1.02);
 }
 
 .cover {
@@ -259,16 +262,12 @@
   color: #e4e1ea;
   border-radius: 999px;
   opacity: 0.6;
-  transition: opacity 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  transition: opacity 0.15s ease, color 0.15s ease;
 }
 
 .card:hover .manage,
 .manage:focus-visible {
   opacity: 1;
-}
-
-.card:hover .manage {
-  transform: translateY(-4px) scale(1.02);
 }
 
 .manage svg {
@@ -287,11 +286,6 @@
   background: var(--surface);
   border-radius: 0 0 8px 8px;
   padding: 0.4rem 0.5rem;
-  transition: transform 0.15s ease;
-}
-
-.card:hover .card-footer {
-  transform: translateY(-4px) scale(1.02);
 }
 
 .card-footer .name {

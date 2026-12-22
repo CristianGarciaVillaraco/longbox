@@ -1,13 +1,14 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { CdkDrag, CdkDragDrop, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { LucideArrowLeft, LucideChevronDown, LucideChevronUp } from '@lucide/angular';
+import { LucideArrowLeft, LucideCheck, LucideGripVertical } from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
-import { resolveCoverSrc } from '../../series-progress';
+import { continueReadingTitleId, resolveCoverSrc } from '../../series-progress';
 
 @Component({
   selector: 'app-series-page',
-  imports: [RouterLink, LucideArrowLeft, LucideChevronUp, LucideChevronDown],
+  imports: [RouterLink, LucideArrowLeft, LucideGripVertical, LucideCheck, CdkDropList, CdkDrag],
   templateUrl: './series-page.html',
   styleUrl: './series-page.css'
 })
@@ -20,9 +21,24 @@ export class SeriesPage implements OnInit {
   protected readonly series = signal<SeriesDto | null>(null);
   protected readonly titles = signal<TitleDto[]>([]);
   protected readonly coverInput = signal('');
+  protected readonly readingDirection = signal<ReadingDirection>('ltr');
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  protected readonly currentlyReading = computed(() => {
+    const series = this.series();
+    if (!series) return null;
+    const live = { ...series, titles: this.titles() };
+    const titleId = continueReadingTitleId(live);
+    const title = this.titles().find((t) => t.id === titleId);
+    if (!title) return null;
+    return {
+      displayTitle: title.display_title,
+      page: title.progress?.current_page ?? null,
+      total: title.progress?.total_pages ?? null
+    };
+  });
 
   async ngOnInit(): Promise<void> {
     const id = this.route.snapshot.paramMap.get('id');
@@ -41,34 +57,30 @@ export class SeriesPage implements OnInit {
         return;
       }
       this.series.set(found);
-      this.titles.set([...found.titles].sort((a, b) => a.position - b.position));
+      const sorted = [...found.titles].sort((a, b) => a.position - b.position);
+      this.titles.set(sorted);
       this.coverInput.set(found.cover ?? '');
+      this.readingDirection.set(sorted[0]?.reading_direction ?? 'ltr');
     } finally {
       this.loading.set(false);
     }
+  }
+
+  isFinished(title: TitleDto): boolean {
+    return !!title.progress && title.progress.current_page >= title.progress.total_pages;
   }
 
   setDisplayTitle(titleId: string, value: string): void {
     this.titles.update((all) => all.map((t) => (t.id === titleId ? { ...t, display_title: value } : t)));
   }
 
-  setReadingDirection(titleId: string, value: ReadingDirection): void {
-    this.titles.update((all) => all.map((t) => (t.id === titleId ? { ...t, reading_direction: value } : t)));
+  setSeriesReadingDirection(value: ReadingDirection): void {
+    this.readingDirection.set(value);
   }
 
-  moveUp(index: number): void {
-    this.swap(index, index - 1);
-  }
-
-  moveDown(index: number): void {
-    this.swap(index, index + 1);
-  }
-
-  private swap(a: number, b: number): void {
-    const list = this.titles();
-    if (a < 0 || b < 0 || a >= list.length || b >= list.length) return;
-    const next = [...list];
-    [next[a], next[b]] = [next[b], next[a]];
+  drop(event: CdkDragDrop<TitleDto[]>): void {
+    const next = [...this.titles()];
+    moveItemInArray(next, event.previousIndex, event.currentIndex);
     this.titles.set(next);
   }
 
@@ -89,7 +101,12 @@ export class SeriesPage implements OnInit {
     this.error.set(null);
     try {
       const cover = this.coverInput() || undefined;
-      const titles = this.titles().map((t, index) => ({ ...t, position: index }));
+      const direction = this.readingDirection();
+      const titles = this.titles().map((t, index) => ({
+        ...t,
+        position: index,
+        reading_direction: direction
+      }));
       await this.library.save([{ ...series, cover, titles }]);
       await this.library.refresh();
     } catch (err) {

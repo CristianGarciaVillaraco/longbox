@@ -8,6 +8,7 @@ use crate::domain::series::Series;
 use crate::domain::title::{FileFormat, ReadingDirection, Title};
 use crate::ports::{ArchiveReader, LibraryRepository, LibraryScanner};
 use base64::{engine::general_purpose::STANDARD, Engine};
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -262,4 +263,66 @@ pub fn add_root(app: AppHandle, path: String) -> Result<(), String> {
 pub fn remove_root(app: AppHandle, path: String) -> Result<(), String> {
     let repo = SqliteRepo::new(db_path(&app)?);
     repo.remove_root(&path)
+}
+
+// --- Ajustes clave/valor y capturas de página ---
+// Deliberadamente sin puerto/adaptador propio (a diferencia del resto de
+// comandos): son dos operaciones pequeñas y planas, montar toda la
+// maquinaria hexagonal para esto no compensaba dado el alcance de esta
+// tanda de cambios.
+
+fn ensure_settings_table(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+    )
+}
+
+#[tauri::command]
+pub fn get_setting(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    let conn = rusqlite::Connection::open(db_path(&app)?).map_err(|e| e.to_string())?;
+    ensure_settings_table(&conn).map_err(|e| e.to_string())?;
+    conn.query_row(
+        "SELECT value FROM app_settings WHERE key = ?1",
+        rusqlite::params![key],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    let conn = rusqlite::Connection::open(db_path(&app)?).map_err(|e| e.to_string())?;
+    ensure_settings_table(&conn).map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        rusqlite::params![key, value],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn sanitize_path_segment(name: &str) -> String {
+    name.chars()
+        .map(|c| if r#"/\:*?"<>|"#.contains(c) { '_' } else { c })
+        .collect()
+}
+
+/// Guarda una página capturada como imagen en
+/// `{carpeta}/{nombre de la serie}/{nombre de archivo}`. Devuelve la ruta
+/// final para que el frontend pueda confirmarla al usuario.
+#[tauri::command]
+pub fn save_screenshot(
+    folder: String,
+    series_name: String,
+    file_name: String,
+    data_base64: String,
+) -> Result<String, String> {
+    let bytes = STANDARD.decode(&data_base64).map_err(|e| e.to_string())?;
+    let dir = std::path::Path::new(&folder).join(sanitize_path_segment(&series_name));
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(sanitize_path_segment(&file_name));
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
 }

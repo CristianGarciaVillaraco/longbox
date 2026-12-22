@@ -1,5 +1,5 @@
 <div class="series-page">
-  <header>
+  <header class="header">
     <a routerLink="/" class="back-link">
       <svg lucideArrowLeft></svg>
       Volver
@@ -30,32 +30,42 @@
           <input type="text" [value]="coverInput()" (change)="setCoverUrl($any($event.target).value)" />
         </label>
         <button type="button" (click)="pickCoverFile()">Elegir archivo…</button>
+
+        <label class="direction-label">
+          Sentido de lectura (toda la serie)
+          <select [value]="readingDirection()" (change)="setSeriesReadingDirection($any($event.target).value)">
+            <option value="ltr">izq→der (cómic)</option>
+            <option value="rtl">der→izq (manga)</option>
+          </select>
+        </label>
+
+        @if (currentlyReading(); as current) {
+          <p class="currently-reading">
+            Ahora mismo: <strong>{{ current.displayTitle }}</strong>
+            @if (current.page) {
+              · página {{ current.page }}/{{ current.total }}
+            }
+          </p>
+        }
       </div>
     </section>
 
-    <ul class="titles">
-      @for (t of titles(); track t.id; let i = $index) {
-        <li>
-          <div class="reorder">
-            <button type="button" (click)="moveUp(i)" [disabled]="i === 0">
-              <svg lucideChevronUp></svg>
-            </button>
-            <button type="button" (click)="moveDown(i)" [disabled]="i === titles().length - 1">
-              <svg lucideChevronDown></svg>
-            </button>
-          </div>
+    <ul class="titles" cdkDropList (cdkDropListDropped)="drop($event)">
+      @for (t of titles(); track t.id) {
+        <li cdkDrag [cdkDragData]="t">
+          <span class="drag-handle" cdkDragHandle>
+            <svg lucideGripVertical></svg>
+          </span>
           <input
             class="display-title"
             type="text"
             [value]="t.display_title"
             (change)="setDisplayTitle(t.id, $any($event.target).value)"
           />
-          <select [value]="t.reading_direction" (change)="setReadingDirection(t.id, $any($event.target).value)">
-            <option value="ltr">izq→der (cómic)</option>
-            <option value="rtl">der→izq (manga)</option>
-          </select>
-          @if (t.progress) {
-            <span class="progress">{{ t.progress.current_page }}/{{ t.progress.total_pages }}</span>
+          @if (isFinished(t)) {
+            <span class="finished-mark" title="Terminado">
+              <svg lucideCheck></svg>
+            </span>
           }
           <a [routerLink]="['/read', t.id]">Abrir</a>
         </li>

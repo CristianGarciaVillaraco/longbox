@@ -1,7 +1,8 @@
 :host {
-  display: flex;
-  flex-direction: column;
+  display: block;
+  position: relative;
   min-height: 100vh;
+  overflow: hidden;
 }
 
 .loading-msg {
@@ -16,91 +17,106 @@
 }
 
 .page-view {
-  flex: 1;
   display: flex;
   justify-content: center;
   align-items: center;
+  min-height: 100vh;
   padding: 1rem;
   cursor: pointer;
-  min-height: 0;
+  perspective: 1400px;
+  touch-action: none;
+}
+
+.zoom-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
 .frame {
   display: inline-block;
   max-height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.2s ease;
+}
+
+.frame.dragging {
+  transition: none;
 }
 
 .page-view canvas,
 .page-view img {
   display: block;
   max-width: 100%;
-  max-height: calc(100vh - 110px);
+  max-height: calc(100vh - 2rem);
   border-radius: 4px;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Franja de info discreta, en una esquina — nunca sobre el cómic. */
+.info-pill {
+  position: fixed;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  max-width: 50vw;
+  background: rgba(21, 20, 26, 0.75);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   pointer-events: none;
 }
 
-/* En flujo normal (no flotante encima de la página) y pegado al fondo
-   del viewport vía sticky — nunca tapa el cómic, solo ocupa su propia
-   franja al final. */
-.hud {
-  position: sticky;
-  bottom: 0;
-  flex-shrink: 0;
+/* Riel de acciones fijo a la derecha, fuera de la zona de lectura. */
+.side-rail {
+  position: fixed;
+  top: 50%;
+  right: 0.75rem;
+  transform: translateY(-50%);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  margin: 0 auto 0.75rem;
+  flex-direction: column;
+  gap: 0.4rem;
   background: rgba(21, 20, 26, 0.85);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 0.35rem 0.6rem;
+  padding: 0.5rem;
   backdrop-filter: blur(4px);
-  width: fit-content;
 }
 
-.hud.rtl {
-  flex-direction: row-reverse;
-}
-
-.hud-back {
+.rail-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.8rem;
-  height: 1.8rem;
-  color: var(--text-muted);
-}
-
-.hud-back svg {
-  width: 16px;
-  height: 16px;
-}
-
-.hud-arrow {
-  width: 1.8rem;
-  height: 1.8rem;
+  width: 2.1rem;
+  height: 2.1rem;
   padding: 0;
-  justify-content: center;
   background: transparent;
-  color: var(--accent-strong);
-  line-height: 1;
+  color: var(--text-muted);
+  border-radius: 999px;
 }
 
-.hud-arrow svg {
-  width: 16px;
-  height: 16px;
-}
-
-.hud-arrow:hover:not(:disabled) {
+.rail-btn:hover:not(:disabled) {
   background: var(--surface-raised);
+  color: var(--accent-strong);
 }
 
-.hud-label {
-  color: var(--text);
-  font-size: 0.8rem;
-  white-space: nowrap;
+.rail-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.capture-toast {
+  position: fixed;
+  bottom: 0.75rem;
+  right: 0.75rem;
   max-width: 40vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  background: rgba(0, 0, 0, 0.8);
+  color: var(--accent-strong);
+  font-size: 0.75rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 8px;
 }

@@ -15,6 +15,9 @@
           </div>
         }
       </div>
+      <a routerLink="/settings" class="icon-button" title="Ajustes">
+        <svg lucideSettings></svg>
+      </a>
       <a routerLink="/add" class="icon-button add-button" title="Añadir biblioteca">
         <svg lucidePlus></svg>
       </a>
@@ -45,36 +48,37 @@
         class="card"
         [style.animation-delay]="(i * 35) + 'ms'"
       >
-        <div class="cover-wrap">
-          @if (isFirst && page() === 0 && card.fractionPercent > 0) {
-            <span class="continue-badge">Continuar</span>
-          }
-          <button
-            type="button"
-            class="cover-button"
-            [class.featured]="isFirst && page() === 0 && card.fractionPercent > 0"
-            [style.--hue]="card.hue"
-            (click)="openSeries(card.series.id)"
-          >
-            <div class="cover" [style.--fraction]="card.fractionPercent + '%'">
-              @if (card.coverSrc) {
-                <img class="cover-img grayscale" [src]="card.coverSrc" alt="" />
-                <img class="cover-img color" [src]="card.coverSrc" alt="" />
-              } @else {
-                <div class="cover-placeholder">{{ card.series.name }}</div>
-              }
-            </div>
-            @if (card.fractionPercent > 0) {
-              <span class="percent-badge">{{ card.fractionPercent }}%</span>
+        <div class="card-inner" [class.featured]="isFirst && page() === 0 && card.fractionPercent > 0">
+          <div class="cover-wrap">
+            @if (isFirst && page() === 0 && card.fractionPercent > 0) {
+              <span class="continue-badge">Continuar</span>
             }
-          </button>
-          <a class="manage" [routerLink]="['/series', card.series.id]" title="Gestionar">
-            <svg lucideCog></svg>
-          </a>
-        </div>
-        <div class="card-footer">
-          <span class="name">{{ card.series.name }}</span>
-          <span class="count">{{ card.titleCount }}</span>
+            <button
+              type="button"
+              class="cover-button"
+              [style.--hue]="card.hue"
+              (click)="openSeries(card.series.id)"
+            >
+              <div class="cover" [style.--fraction]="card.fractionPercent + '%'">
+                @if (card.coverSrc) {
+                  <img class="cover-img grayscale" [src]="card.coverSrc" alt="" />
+                  <img class="cover-img color" [src]="card.coverSrc" alt="" />
+                } @else {
+                  <div class="cover-placeholder">{{ card.series.name }}</div>
+                }
+              </div>
+              @if (card.fractionPercent > 0) {
+                <span class="percent-badge">{{ card.fractionPercent }}%</span>
+              }
+            </button>
+            <a class="manage" [routerLink]="['/series', card.series.id]" title="Gestionar">
+              <svg lucideCog></svg>
+            </a>
+          </div>
+          <div class="card-footer">
+            <span class="name">{{ card.series.name }}</span>
+            <span class="count">{{ card.titleCount }}</span>
+          </div>
         </div>
       </div>
     }

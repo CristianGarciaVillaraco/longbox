@@ -40,7 +40,10 @@ pub fn run() {
       commands::load_roots,
       commands::add_root,
       commands::remove_root,
-      commands::set_series_cover
+      commands::set_series_cover,
+      commands::get_setting,
+      commands::set_setting,
+      commands::save_screenshot
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
