@@ -78,6 +78,34 @@ select {
   padding: 0.5rem 0.65rem;
   font-family: inherit;
   font-size: 0.95em;
+  transition: border-color 0.15s ease;
+}
+
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.1rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23a8a3b3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 16px;
+  cursor: pointer;
+}
+
+/* El popup de un <select> nativo en WebView2 lo pinta el combobox del
+   propio Windows, no la página — no hay garantía de que esto se vea en
+   el desplegable abierto, pero con !important al menos gana cualquier
+   regla de la hoja de estilos de usuario del navegador para el estado
+   cerrado/seleccionado. Para un control total (recomendado), usar un
+   desplegable propio como el de series-page en vez de <select>. */
+select option {
+  background: var(--surface-raised) !important;
+  color: var(--text) !important;
+}
+
+input[type='text']:hover,
+select:hover {
+  border-color: var(--accent-strong);
 }
 
 input[type='text']:focus,
@@ -115,6 +143,46 @@ button:disabled {
 ::selection {
   background: var(--accent);
   color: #241a0c;
+}
+
+/* Tooltip propio para botones de solo icono — el `title` nativo del
+   navegador no se puede teñir y desentona con el tema oscuro. Un
+   atributo `data-tooltip` + este CSS basta, sin JS ni componente
+   nuevo. Por defecto se abre hacia abajo; las páginas con elementos
+   pegados a un borde (ej. el rail del lector) lo sobrescriben hacia
+   el lado que les convenga con más especificidad propia. */
+[data-tooltip] {
+  position: relative;
+}
+
+[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  transform: translateX(-50%) translateY(-2px);
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  z-index: 50;
+}
+
+[data-tooltip]:hover::after,
+[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
 }
 
 ::-webkit-scrollbar {

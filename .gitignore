@@ -48,3 +48,6 @@ Thumbs.db
 
 # Copiado por scripts/copy-pdf-worker.mjs en postinstall, no es fuente propia
 /public/pdf.worker.min.mjs
+
+# Scripts y capturas sueltas de verificación manual contra la ventana de dev
+.verify-*

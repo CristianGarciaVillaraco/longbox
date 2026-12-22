@@ -1,59 +1,73 @@
-# LongboxUi
+# Longbox
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.3.43.
+A personal desktop reader for comics and manga you already own, scanned to
+PDF/CBR/CBZ. Built with Tauri 2 (Rust) and Angular 20.
 
-## Development server
+Longbox exists because browser-based "open this PDF" reading doesn't keep
+track of where you left off per title, and organizing a messy, inconsistently
+structured scan folder by hand gets old fast. It scans a folder, proposes a
+grouping into series/volumes, lets you confirm or correct that grouping
+before anything is saved, and then remembers your exact page per title —
+independent of whatever app or browser you open it with next time.
 
-To start a local development server, run:
+## Features
 
-```bash
-ng serve
+- **Library scan with confirmation, never silent.** Point it at a folder;
+  it detects file type by magic bytes (not extension — a renamed `.cbr` can
+  actually be a `.zip`), proposes a series/volume grouping, and only
+  persists what you confirm.
+- **Per-title reading progress**, stored locally, independent of any single
+  reader window or browser tab.
+- **PDF, CBR and CBZ support**, with reading direction (left-to-right or
+  right-to-left) configurable per series.
+- **A reader built for actually reading**: zoom, pan, a compact side rail
+  with page jump, "next/previous volume" (crosses the volume boundary when
+  you turn the last/first page, instead of kicking you back to the
+  library), and an optional page screenshot/capture to a folder of your
+  choice.
+- **Create PDFs from a folder of loose scanned images**, grouping them into
+  volumes, at full original resolution (no recompression) — useful if your
+  scans came out as individual image files instead of pre-packaged
+  CBZ/CBR/PDF.
+- **Autosave everywhere it matters.** Renaming a volume, reordering a
+  series, changing its cover or reading direction — every edit saves
+  immediately, no "Save" button to remember to click.
+
+## Tech stack
+
+- **Frontend:** Angular 20, standalone components, signals (no RxJS for
+  state), [@lucide/angular](https://lucide.dev/) icons, self-hosted fonts
+  via `@fontsource`.
+- **Backend:** Rust, hexagonal architecture (domain / ports / adapters),
+  SQLite via `rusqlite`, image-to-PDF generation via `printpdf` + `image`.
+- **Shell:** [Tauri 2](https://tauri.app/).
+- **Tests:** Rust unit tests per adapter, Angular unit tests, and
+  Playwright e2e driven over the Chrome DevTools Protocol (WebView2 exposes
+  CDP in debug builds).
+
+## Running it yourself
+
+Prerequisites: Node.js, Rust (stable, 1.92+), and the platform dependencies
+Tauri needs (on Windows: the WebView2 runtime, which ships with Windows
+10/11, and the Visual Studio Build Tools C++ workload).
+
+```sh
+npm install
+npm run tauri dev     # live-reload dev mode
+npm run tauri build   # release build — installers + a portable .exe
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+This has been built and tested on Windows. It should run on Linux/macOS
+through Tauri with no code changes needed for the core reader, but the CBR
+support (`unrar-rs`) and the dev-mode CDP debug flag are the two things
+worth checking on another platform first.
 
-## Code scaffolding
+## Status
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+Personal project, actively used and iterated on. No issue tracker or
+contribution process set up — it's built around one person's library and
+workflow, not as a general product.
 
-```bash
-ng generate component component-name
-```
+## License
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+MIT — see [LICENSE](./LICENSE).
