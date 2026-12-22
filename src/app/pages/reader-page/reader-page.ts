@@ -1,10 +1,14 @@
-import { Component, ElementRef, HostListener, OnInit, ViewChild, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Component, ElementRef, HostListener, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideCamera,
   LucideChevronLeft,
   LucideChevronRight,
+  LucideChevronsLeft,
+  LucideChevronsRight,
   LucideHome,
+  LucideRotateCcw,
+  LucideZoomIn,
   LucideZoomOut
 } from '@lucide/angular';
 import { convertFileSrc } from '@tauri-apps/api/core';
@@ -18,10 +22,23 @@ import { TitleDto } from '../../library.types';
 // `new URL(..., import.meta.url)`.
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.mjs';
 
-const PAGE_TURN_ANIMATION_KEY = 'page_turn_animation';
 const SCREENSHOTS_FOLDER_KEY = 'screenshots_folder';
-const DRAG_COMMIT_THRESHOLD_DEG = 28;
-const DRAG_MAX_DEG = 55;
+const ZOOM_STEP = 0.25;
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 3;
+
+/** Insignia compacta de tomo para el rail (sin campo nuevo que
+ *  mantener): dos letras del título + el número de tomo si se conoce.
+ *  "3-Invencible20-24" o "inve25-35" → "IN" (se ignoran dígitos/signos
+ *  iniciales antes de tomar las letras). */
+function deriveTomoLabel(title: TitleDto): { letters: string; number: number | null } | null {
+  const letters = title.display_title
+    .replace(/^[^a-zA-Z]+/, '')
+    .slice(0, 2)
+    .toUpperCase();
+  if (!letters) return null;
+  return { letters, number: title.volume_number };
+}
 
 function guessImageMime(name: string): string {
   const ext = name.split('.').pop()?.toLowerCase();
@@ -41,12 +58,24 @@ function guessImageMime(name: string): string {
 
 @Component({
   selector: 'app-reader-page',
-  imports: [RouterLink, LucideHome, LucideChevronLeft, LucideChevronRight, LucideCamera, LucideZoomOut],
+  imports: [
+    RouterLink,
+    LucideHome,
+    LucideChevronLeft,
+    LucideChevronRight,
+    LucideCamera,
+    LucideZoomOut,
+    LucideZoomIn,
+    LucideRotateCcw,
+    LucideChevronsLeft,
+    LucideChevronsRight
+  ],
   templateUrl: './reader-page.html',
   styleUrl: './reader-page.css'
 })
 export class ReaderPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly library = inject(LibraryService);
 
   // Montado siempre en el template (no detrás de un @if) para que el
@@ -65,10 +94,39 @@ export class ReaderPage implements OnInit {
   protected readonly panX = signal(0);
   protected readonly panY = signal(0);
 
-  protected readonly animationEnabled = signal(false);
-  protected readonly dragAngle = signal(0);
   protected readonly isDragging = signal(false);
   protected readonly captureMsg = signal<string | null>(null);
+
+  protected readonly tomoLabel = computed(() => {
+    const title = this.title();
+    return title ? deriveTomoLabel(title) : null;
+  });
+
+  /** Tomo anterior/siguiente de la misma serie (por posición), o null si
+   *  este ya es el primero/último — para saltar directo sin volver antes
+   *  a la biblioteca. */
+  private readonly siblingTitles = computed(() => {
+    const title = this.title();
+    if (!title) return null;
+    const series = this.library.library().find((s) => s.id === title.series_id);
+    if (!series) return null;
+    const sorted = [...series.titles].sort((a, b) => a.position - b.position);
+    const index = sorted.findIndex((t) => t.id === title.id);
+    if (index === -1) return null;
+    return { sorted, index };
+  });
+
+  protected readonly previousTitleId = computed(() => {
+    const siblings = this.siblingTitles();
+    if (!siblings || siblings.index <= 0) return null;
+    return siblings.sorted[siblings.index - 1].id;
+  });
+
+  protected readonly nextTitleId = computed(() => {
+    const siblings = this.siblingTitles();
+    if (!siblings || siblings.index >= siblings.sorted.length - 1) return null;
+    return siblings.sorted[siblings.index + 1].id;
+  });
 
   private pdfDoc: PDFDocumentProxy | null = null;
   private pageNames: string[] = [];
@@ -80,15 +138,34 @@ export class ReaderPage implements OnInit {
   private hasMoved = false;
   private pointerDownTarget: HTMLElement | null = null;
 
-  async ngOnInit(): Promise<void> {
-    const id = this.route.snapshot.paramMap.get('id');
-    if (!id) {
-      this.error.set('Falta el id del título');
-      this.loading.set(false);
-      return;
+  ngOnInit(): void {
+    if (this.library.library().length === 0) {
+      void this.library.refresh();
     }
+    // Suscrito (no snapshot): el botón "siguiente tomo" navega a
+    // /read/:id sin salir de esta misma ruta, así que Angular reutiliza
+    // la instancia del componente en vez de recrearla — hace falta
+    // reaccionar al cambio de parámetro para recargar el título nuevo.
+    this.route.paramMap.subscribe((params) => {
+      const id = params.get('id');
+      if (!id) {
+        this.error.set('Falta el id del título');
+        this.loading.set(false);
+        return;
+      }
+      void this.loadTitle(id);
+    });
+  }
 
-    this.animationEnabled.set((await this.library.getSetting(PAGE_TURN_ANIMATION_KEY)) === 'on');
+  private async loadTitle(id: string): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
+    this.pdfDoc = null;
+    this.pageNames = [];
+    this.imageSrc.set(null);
+    this.zoom.set(1);
+    this.panX.set(0);
+    this.panY.set(0);
 
     try {
       const title = await this.library.getTitle(id);
@@ -114,8 +191,12 @@ export class ReaderPage implements OnInit {
         this.totalPages.set(this.pageNames.length);
       }
 
+      // Al cruzar el principio de un tomo pasando página hacia atrás, se
+      // entra por la última página del anterior (como pasar una hoja
+      // física hacia atrás), no por donde se dejó la vez anterior.
+      const openAtEnd = this.route.snapshot.queryParamMap.get('openAt') === 'end';
       const progress = await this.library.loadProgress(id);
-      const startPage = progress?.current_page ?? 1;
+      const startPage = openAtEnd ? this.totalPages() : progress?.current_page ?? 1;
       this.currentPage.set(Math.min(Math.max(startPage, 1), Math.max(this.totalPages(), 1)));
       this.title.set(title);
 
@@ -147,32 +228,82 @@ export class ReaderPage implements OnInit {
     void this.advance(clickedRight ? 1 : -1);
   }
 
+  /** Pasar de página en el extremo del tomo cruza al tomo
+   *  vecino — hacia delante entra por su primera página (o por donde se
+   *  dejó, si ya se había leído); hacia atrás entra por su ÚLTIMA
+   *  página, como pasar una hoja física hacia atrás. */
   async advance(direction: 1 | -1): Promise<void> {
+    const target = this.advanceTarget(direction);
+
+    if (target > this.totalPages()) {
+      this.goToNextTitle();
+      return;
+    }
+    if (target < 1) {
+      const id = this.previousTitleId();
+      if (!id) return;
+      void this.router.navigate(['/read', id], { queryParams: { openAt: 'end' } });
+      return;
+    }
+
+    await this.goTo(target);
+  }
+
+  /** Si el botón de página en ese sentido no haría nada (ni cambia de
+   *  página ni hay tomo vecino al que cruzar), se deshabilita. */
+  protected canAdvance(direction: 1 | -1): boolean {
+    const target = this.advanceTarget(direction);
+    if (target >= 1 && target <= this.totalPages()) return true;
+    return target > this.totalPages() ? !!this.nextTitleId() : !!this.previousTitleId();
+  }
+
+  private advanceTarget(direction: 1 | -1): number {
     const rtl = this.title()?.reading_direction === 'rtl';
     const step = rtl ? -direction : direction;
-    await this.goTo(this.currentPage() + step);
+    return this.currentPage() + step;
+  }
+
+  goToPreviousTitle(): void {
+    const id = this.previousTitleId();
+    if (!id) return;
+    void this.router.navigate(['/read', id]);
+  }
+
+  goToNextTitle(): void {
+    const id = this.nextTitleId();
+    if (!id) return;
+    void this.router.navigate(['/read', id]);
   }
 
   // --- Zoom + pan (rueda del ratón para zoom, arrastrar para desplazar) ---
 
   onWheel(event: WheelEvent): void {
     event.preventDefault();
-    const next = Math.min(3, Math.max(1, this.zoom() - event.deltaY * 0.0015));
+    this.setZoom(this.zoom() - event.deltaY * 0.0015);
+  }
+
+  zoomIn(): void {
+    this.setZoom(this.zoom() + ZOOM_STEP);
+  }
+
+  zoomOut(): void {
+    this.setZoom(this.zoom() - ZOOM_STEP);
+  }
+
+  resetZoom(): void {
+    this.setZoom(ZOOM_MIN);
+  }
+
+  private setZoom(value: number): void {
+    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
     this.zoom.set(next);
-    if (next === 1) {
+    if (next === ZOOM_MIN) {
       this.panX.set(0);
       this.panY.set(0);
     }
   }
 
-  resetZoom(): void {
-    this.zoom.set(1);
-    this.panX.set(0);
-    this.panY.set(0);
-  }
-
-  // --- Gesto de arrastrar para doblar la página (si está activado) o
-  //     para desplazar la imagen si está ampliada ---
+  // --- Gesto de arrastrar para desplazar la imagen si está ampliada ---
 
   onPointerDown(event: PointerEvent): void {
     this.dragStartX = event.clientX;
@@ -193,21 +324,11 @@ export class ReaderPage implements OnInit {
     if (this.zoom() > 1) {
       this.panX.set(this.panStartX + dx);
       this.panY.set(this.panStartY + dy);
-      return;
     }
-
-    if (!this.animationEnabled()) return;
-
-    // El ancho de referencia es el de la página renderizada, no el del
-    // contenedor (que ocupa toda la ventana) — si no, el gesto necesita
-    // arrastrar cientos de píxeles de más para notarse.
-    const width = this.frameRef?.nativeElement.clientWidth || 300;
-    const progress = Math.max(-1, Math.min(1, dx / (width * 0.6)));
-    this.dragAngle.set(progress * DRAG_MAX_DEG);
   }
 
-  /** Único punto de decisión: toque simple, arrastre de zoom, o doblado de
-   *  página — nunca compite con un evento (click) aparte. */
+  /** Único punto de decisión: toque simple o arrastre de zoom — nunca
+   *  compite con un evento (click) aparte. */
   async onPointerUp(event: PointerEvent): Promise<void> {
     if (!this.isDragging()) return;
     this.isDragging.set(false);
@@ -216,32 +337,9 @@ export class ReaderPage implements OnInit {
       return;
     }
 
-    const angle = this.dragAngle();
-    this.dragAngle.set(0);
-
-    if (this.animationEnabled() && Math.abs(angle) > DRAG_COMMIT_THRESHOLD_DEG) {
-      const direction = angle < 0 ? 1 : -1;
-      await this.commitDragTurn(direction);
-      return;
-    }
-
     if (!this.hasMoved && this.pointerDownTarget) {
       this.tapToAdvance(event.clientX, this.pointerDownTarget);
     }
-  }
-
-  private async commitDragTurn(direction: 1 | -1): Promise<void> {
-    const title = this.title();
-    if (!title) return;
-    const rtl = title.reading_direction === 'rtl';
-    const step = rtl ? -direction : direction;
-    const clamped = Math.min(Math.max(this.currentPage() + step, 1), this.totalPages());
-    if (clamped === this.currentPage()) return;
-
-    this.currentPage.set(clamped);
-    await this.renderPage(title, clamped);
-    this.playFlipSettleAnimation(direction);
-    await this.persistProgress();
   }
 
   private async loadPdfWithRetries(url: string, attempts = 3): Promise<PDFDocumentProxy> {
@@ -255,6 +353,11 @@ export class ReaderPage implements OnInit {
       }
     }
     throw lastError;
+  }
+
+  onPageInputChange(value: number): void {
+    if (!Number.isFinite(value)) return;
+    void this.goTo(Math.round(value));
   }
 
   async goTo(page: number): Promise<void> {
@@ -277,19 +380,6 @@ export class ReaderPage implements OnInit {
         { opacity: 1, transform: 'scale(1)' }
       ],
       { duration: 180, easing: 'ease-out' }
-    );
-  }
-
-  /** La página nueva "entra" girando desde el lado contrario al que se
-   *  arrastró, hasta asentarse — el remate del gesto de doblar página. */
-  private playFlipSettleAnimation(direction: 1 | -1): void {
-    const fromDeg = direction === 1 ? 70 : -70;
-    this.frameRef?.nativeElement.animate(
-      [
-        { transform: `rotateY(${fromDeg}deg)`, opacity: 0.3 },
-        { transform: 'rotateY(0deg)', opacity: 1 }
-      ],
-      { duration: 220, easing: 'ease-out' }
     );
   }
 

@@ -17,13 +17,13 @@
 }
 
 .page-view {
+  position: relative;
   display: flex;
   justify-content: center;
   align-items: center;
   min-height: 100vh;
   padding: 1rem;
   cursor: pointer;
-  perspective: 1400px;
   touch-action: none;
 }
 
@@ -36,12 +36,6 @@
 .frame {
   display: inline-block;
   max-height: 100%;
-  transform-style: preserve-3d;
-  transition: transform 0.2s ease;
-}
-
-.frame.dragging {
-  transition: none;
 }
 
 .page-view canvas,
@@ -54,45 +48,135 @@
   user-select: none;
 }
 
-/* Franja de info discreta, en una esquina — nunca sobre el cómic. */
-.info-pill {
-  position: fixed;
-  bottom: 0.75rem;
-  left: 0.75rem;
-  max-width: 50vw;
-  background: rgba(21, 20, 26, 0.75);
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  padding: 0.3rem 0.6rem;
-  border-radius: 999px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-/* Riel de acciones fijo a la derecha, fuera de la zona de lectura. */
+/* Riel de acciones fijo a la derecha, fuera de la zona de lectura —
+   incluye también la info de página/título y el zoom, para no esparcir
+   controles flotantes por varias esquinas. Con límite de alto + scroll
+   propio para que no se corte en ventanas reducidas. */
 .side-rail {
   position: fixed;
   top: 50%;
   right: 0.75rem;
   transform: translateY(-50%);
+  max-height: calc(100vh - 1.5rem);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  align-items: center;
+  gap: 0.3rem;
   background: rgba(21, 20, 26, 0.85);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 0.5rem;
+  padding: 0.65rem 0.5rem;
   backdrop-filter: blur(4px);
+}
+
+.rail-divider {
+  width: 1.3rem;
+  height: 1px;
+  margin: 0.1rem 0;
+  background: var(--border);
+}
+
+/* El rail vive pegado al borde derecho — un tooltip abriéndose hacia
+   abajo (el comportamiento por defecto) taparía el botón de debajo en
+   la pila; aquí se abre hacia la página, a la izquierda. */
+.side-rail [data-tooltip]::after {
+  top: 50%;
+  left: auto;
+  right: calc(100% + 0.6rem);
+  transform: translateY(-50%) translateX(4px);
+}
+
+.side-rail [data-tooltip]:hover::after,
+.side-rail [data-tooltip]:focus-visible::after {
+  transform: translateY(-50%) translateX(0);
+}
+
+.rail-divider.thin {
+  width: 0.9rem;
+  opacity: 0.6;
+}
+
+/* Insignia de tomo (letras + número) arriba del todo, separada por un
+   divisor fino de la paginación — para que no se confunda "en qué
+   tomo estoy" con "en qué página estoy". */
+.tomo-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+  cursor: default;
+}
+
+.tomo-letters {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--accent-strong);
+}
+
+.tomo-number {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Número de página (editable), flecha de sentido de lectura debajo —
+   ya no es un botón más del rail, así que no lleva fondo ni hover
+   propio. */
+.rail-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.page-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-input {
+  width: 2.5rem;
+  background: transparent;
+  border: none;
+  border-bottom: 1px dashed transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: right;
+  padding: 0;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.page-input::-webkit-inner-spin-button,
+.page-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.page-input:hover,
+.page-input:focus {
+  border-bottom-color: var(--accent-strong);
+  outline: none;
+}
+
+.page-total {
+  font-weight: 600;
 }
 
 .rail-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.1rem;
-  height: 2.1rem;
+  width: 2.3rem;
+  height: 2.3rem;
   padding: 0;
   background: transparent;
   color: var(--text-muted);
@@ -104,9 +188,23 @@
   color: var(--accent-strong);
 }
 
+.rail-btn:disabled {
+  opacity: 0.35;
+}
+
 .rail-btn svg {
-  width: 18px;
-  height: 18px;
+  width: 21px;
+  height: 21px;
+}
+
+.rail-btn.home {
+  background: var(--accent);
+  color: #241a0c;
+}
+
+.rail-btn.home:hover {
+  background: var(--accent-strong);
+  color: #241a0c;
 }
 
 .capture-toast {

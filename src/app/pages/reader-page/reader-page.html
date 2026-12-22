@@ -19,12 +19,7 @@
       class="zoom-wrap"
       [style.transform]="'translate(' + panX() + 'px, ' + panY() + 'px) scale(' + zoom() + ')'"
     >
-      <div
-        #frame
-        class="frame"
-        [class.dragging]="isDragging()"
-        [style.transform]="'rotateY(' + dragAngle() + 'deg)'"
-      >
+      <div #frame class="frame">
         <canvas #canvas [style.display]="title()?.file_format === 'pdf' ? 'block' : 'none'"></canvas>
         @if (imageSrc()) {
           <img [src]="imageSrc()" alt="página {{ currentPage() }}" />
@@ -34,26 +29,68 @@
   </div>
 
   @if (!loading() && !error()) {
-    <div class="info-pill">{{ title()?.display_title }} · {{ currentPage() }}/{{ totalPages() }}</div>
-
     <nav class="side-rail">
-      <a routerLink="/" class="rail-btn" title="Volver al inicio">
-        <svg lucideHome></svg>
-      </a>
-      <button type="button" class="rail-btn" (click)="advance(-1)" [disabled]="currentPage() <= 1" title="Anterior">
+      <div class="rail-info">
+        @if (tomoLabel(); as tomo) {
+          <div class="tomo-badge" [attr.data-tooltip]="title()?.display_title ?? ''">
+            <span class="tomo-letters">{{ tomo.letters }}</span>
+            @if (tomo.number) {
+              <span class="tomo-number">{{ tomo.number }}</span>
+            }
+          </div>
+          <div class="rail-divider thin"></div>
+        }
+        <div class="page-row" [attr.data-tooltip]="title()?.display_title ?? ''">
+          <input
+            class="page-input"
+            type="number"
+            min="1"
+            [max]="totalPages()"
+            [value]="currentPage()"
+            (change)="onPageInputChange($any($event.target).valueAsNumber)"
+          />
+          <span class="page-total">/{{ totalPages() }}</span>
+        </div>
+      </div>
+
+      <div class="rail-divider"></div>
+
+      <button type="button" class="rail-btn" (click)="goToPreviousTitle()" [disabled]="!previousTitleId()" data-tooltip="Tomo anterior">
+        <svg lucideChevronsLeft></svg>
+      </button>
+      <button type="button" class="rail-btn" (click)="advance(-1)" [disabled]="!canAdvance(-1)" data-tooltip="Anterior">
         <svg lucideChevronLeft></svg>
       </button>
-      <button type="button" class="rail-btn" (click)="advance(1)" [disabled]="currentPage() >= totalPages()" title="Siguiente">
+      <button type="button" class="rail-btn" (click)="advance(1)" [disabled]="!canAdvance(1)" data-tooltip="Siguiente">
         <svg lucideChevronRight></svg>
       </button>
-      <button type="button" class="rail-btn" (click)="captureCurrentPage()" title="Capturar página">
+      <button type="button" class="rail-btn" (click)="goToNextTitle()" [disabled]="!nextTitleId()" data-tooltip="Siguiente tomo">
+        <svg lucideChevronsRight></svg>
+      </button>
+
+      <div class="rail-divider"></div>
+
+      <button type="button" class="rail-btn" (click)="zoomOut()" [disabled]="zoom() <= 1" data-tooltip="Alejar">
+        <svg lucideZoomOut></svg>
+      </button>
+      <button type="button" class="rail-btn" (click)="resetZoom()" [disabled]="zoom() === 1" data-tooltip="Zoom por defecto">
+        <svg lucideRotateCcw></svg>
+      </button>
+      <button type="button" class="rail-btn" (click)="zoomIn()" [disabled]="zoom() >= 3" data-tooltip="Acercar">
+        <svg lucideZoomIn></svg>
+      </button>
+
+      <div class="rail-divider"></div>
+
+      <button type="button" class="rail-btn" (click)="captureCurrentPage()" data-tooltip="Capturar página">
         <svg lucideCamera></svg>
       </button>
-      @if (zoom() > 1) {
-        <button type="button" class="rail-btn" (click)="resetZoom()" title="Quitar zoom">
-          <svg lucideZoomOut></svg>
-        </button>
-      }
+
+      <div class="rail-divider"></div>
+
+      <a routerLink="/" class="rail-btn home" data-tooltip="Volver al inicio">
+        <svg lucideHome></svg>
+      </a>
     </nav>
 
     @if (captureMsg(); as msg) {
