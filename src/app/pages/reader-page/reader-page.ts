@@ -8,6 +8,7 @@ import {
   LucideChevronsRight,
   LucideHome,
   LucideRotateCcw,
+  LucideSearch,
   LucideZoomIn,
   LucideZoomOut
 } from '@lucide/angular';
@@ -16,6 +17,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { LibraryService } from '../../library';
 import { TitleDto } from '../../library.types';
+import { TooltipDirective } from '../../tooltip.directive';
 
 // Copiado a public/ por scripts/copy-pdf-worker.mjs (postinstall) — ver
 // el comentario en ese script sobre por qué no se referencia vía
@@ -68,7 +70,9 @@ function guessImageMime(name: string): string {
     LucideZoomIn,
     LucideRotateCcw,
     LucideChevronsLeft,
-    LucideChevronsRight
+    LucideChevronsRight,
+    LucideSearch,
+    TooltipDirective
   ],
   templateUrl: './reader-page.html',
   styleUrl: './reader-page.css'
@@ -191,12 +195,13 @@ export class ReaderPage implements OnInit {
         this.totalPages.set(this.pageNames.length);
       }
 
-      // Al cruzar el principio de un tomo pasando página hacia atrás, se
-      // entra por la última página del anterior (como pasar una hoja
-      // física hacia atrás), no por donde se dejó la vez anterior.
-      const openAtEnd = this.route.snapshot.queryParamMap.get('openAt') === 'end';
+      // "start": salto directo a otro tomo (botón o al cruzar el
+      // límite hacia delante) — empieza por la primera página, no
+      // retoma el progreso guardado. "end": cruzar el límite hacia
+      // atrás entra por la última página, como pasar una hoja física.
+      const openAt = this.route.snapshot.queryParamMap.get('openAt');
       const progress = await this.library.loadProgress(id);
-      const startPage = openAtEnd ? this.totalPages() : progress?.current_page ?? 1;
+      const startPage = openAt === 'end' ? this.totalPages() : openAt === 'start' ? 1 : progress?.current_page ?? 1;
       this.currentPage.set(Math.min(Math.max(startPage, 1), Math.max(this.totalPages(), 1)));
       this.title.set(title);
 
@@ -228,10 +233,9 @@ export class ReaderPage implements OnInit {
     void this.advance(clickedRight ? 1 : -1);
   }
 
-  /** Pasar de página en el extremo del tomo cruza al tomo
-   *  vecino — hacia delante entra por su primera página (o por donde se
-   *  dejó, si ya se había leído); hacia atrás entra por su ÚLTIMA
-   *  página, como pasar una hoja física hacia atrás. */
+  /** Pasar de página en el extremo del tomo cruza al tomo vecino —
+   *  hacia delante entra por su primera página; hacia atrás entra por
+   *  su ÚLTIMA página, como pasar una hoja física hacia atrás. */
   async advance(direction: 1 | -1): Promise<void> {
     const target = this.advanceTarget(direction);
 
@@ -263,16 +267,19 @@ export class ReaderPage implements OnInit {
     return this.currentPage() + step;
   }
 
+  /** Salto directo (no al pasar página en el límite): siempre empieza
+   *  en la página 1, no retoma el progreso guardado de ese tomo — es
+   *  "ver qué hay en el tomo de al lado", no continuar una lectura. */
   goToPreviousTitle(): void {
     const id = this.previousTitleId();
     if (!id) return;
-    void this.router.navigate(['/read', id]);
+    void this.router.navigate(['/read', id], { queryParams: { openAt: 'start' } });
   }
 
   goToNextTitle(): void {
     const id = this.nextTitleId();
     if (!id) return;
-    void this.router.navigate(['/read', id]);
+    void this.router.navigate(['/read', id], { queryParams: { openAt: 'start' } });
   }
 
   // --- Zoom + pan (rueda del ratón para zoom, arrastrar para desplazar) ---

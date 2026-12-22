@@ -5,9 +5,75 @@
   overflow: hidden;
 }
 
-.loading-msg {
-  text-align: center;
-  padding: 2rem;
+/* Pantalla completa — sin esto, la página anterior se quedaba
+   asomando detrás mientras cargaba la siguiente (el "libro se baja"
+   un instante feo) al saltar de un tomo a otro. */
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  background: var(--bg);
+}
+
+.loading-scanner {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.loading-scanner .ping {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--accent-strong);
+  opacity: 0;
+  animation: scanner-ping 1.8s ease-out infinite;
+}
+
+.loading-scanner .ping.delayed {
+  animation-delay: 0.6s;
+}
+
+@keyframes scanner-ping {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+.loading-icon {
+  width: 30px;
+  height: 30px;
+  color: var(--accent-strong);
+  animation: scanner-sweep 1.8s ease-in-out infinite;
+}
+
+@keyframes scanner-sweep {
+  0%,
+  100% {
+    transform: rotate(-14deg) translateX(-2px);
+  }
+  50% {
+    transform: rotate(14deg) translateX(2px);
+  }
+}
+
+.loading-text {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  letter-spacing: 0.02em;
 }
 
 .error {
@@ -77,21 +143,6 @@
   background: var(--border);
 }
 
-/* El rail vive pegado al borde derecho — un tooltip abriéndose hacia
-   abajo (el comportamiento por defecto) taparía el botón de debajo en
-   la pila; aquí se abre hacia la página, a la izquierda. */
-.side-rail [data-tooltip]::after {
-  top: 50%;
-  left: auto;
-  right: calc(100% + 0.6rem);
-  transform: translateY(-50%) translateX(4px);
-}
-
-.side-rail [data-tooltip]:hover::after,
-.side-rail [data-tooltip]:focus-visible::after {
-  transform: translateY(-50%) translateX(0);
-}
-
 .rail-divider.thin {
   width: 0.9rem;
   opacity: 0.6;
@@ -142,7 +193,15 @@
 }
 
 .page-input {
-  width: 2.5rem;
+  /* Ancho fijo + texto a la derecha dejaba un hueco vacío desigual
+     dentro del input (siempre a la izquierda del dígito), lo que
+     corría el "1/219" visible hacia la derecha y lo hacía parecer
+     descentrado respecto a la insignia de tomo de arriba. Con
+     field-sizing el input se ajusta al dígito real; el ancho fijo
+     queda solo de respaldo donde no haya soporte. */
+  field-sizing: content;
+  width: 1.4rem;
+  max-width: 2.5rem;
   background: transparent;
   border: none;
   border-bottom: 1px dashed transparent;

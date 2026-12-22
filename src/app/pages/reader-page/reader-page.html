@@ -1,6 +1,13 @@
 <div class="reader-page">
   @if (loading()) {
-    <p class="loading-msg">Cargando…</p>
+    <div class="loading-overlay">
+      <div class="loading-scanner">
+        <span class="ping"></span>
+        <span class="ping delayed"></span>
+        <svg lucideSearch class="loading-icon"></svg>
+      </div>
+      <p class="loading-text">Buscando el tomo…</p>
+    </div>
   }
 
   @if (error()) {
@@ -32,7 +39,7 @@
     <nav class="side-rail">
       <div class="rail-info">
         @if (tomoLabel(); as tomo) {
-          <div class="tomo-badge" [attr.data-tooltip]="title()?.display_title ?? ''">
+          <div class="tomo-badge" [appTooltip]="title()?.display_title ?? ''" tooltipSide="left">
             <span class="tomo-letters">{{ tomo.letters }}</span>
             @if (tomo.number) {
               <span class="tomo-number">{{ tomo.number }}</span>
@@ -40,7 +47,7 @@
           </div>
           <div class="rail-divider thin"></div>
         }
-        <div class="page-row" [attr.data-tooltip]="title()?.display_title ?? ''">
+        <div class="page-row" [appTooltip]="title()?.display_title ?? ''" tooltipSide="left">
           <input
             class="page-input"
             type="number"
@@ -55,40 +62,40 @@
 
       <div class="rail-divider"></div>
 
-      <button type="button" class="rail-btn" (click)="goToPreviousTitle()" [disabled]="!previousTitleId()" data-tooltip="Tomo anterior">
+      <button type="button" class="rail-btn" (click)="goToPreviousTitle()" [disabled]="!previousTitleId()" appTooltip="Tomo anterior" tooltipSide="left">
         <svg lucideChevronsLeft></svg>
       </button>
-      <button type="button" class="rail-btn" (click)="advance(-1)" [disabled]="!canAdvance(-1)" data-tooltip="Anterior">
+      <button type="button" class="rail-btn" (click)="advance(-1)" [disabled]="!canAdvance(-1)" appTooltip="Anterior" tooltipSide="left">
         <svg lucideChevronLeft></svg>
       </button>
-      <button type="button" class="rail-btn" (click)="advance(1)" [disabled]="!canAdvance(1)" data-tooltip="Siguiente">
+      <button type="button" class="rail-btn" (click)="advance(1)" [disabled]="!canAdvance(1)" appTooltip="Siguiente" tooltipSide="left">
         <svg lucideChevronRight></svg>
       </button>
-      <button type="button" class="rail-btn" (click)="goToNextTitle()" [disabled]="!nextTitleId()" data-tooltip="Siguiente tomo">
+      <button type="button" class="rail-btn" (click)="goToNextTitle()" [disabled]="!nextTitleId()" appTooltip="Siguiente tomo" tooltipSide="left">
         <svg lucideChevronsRight></svg>
       </button>
 
       <div class="rail-divider"></div>
 
-      <button type="button" class="rail-btn" (click)="zoomOut()" [disabled]="zoom() <= 1" data-tooltip="Alejar">
+      <button type="button" class="rail-btn" (click)="zoomOut()" [disabled]="zoom() <= 1" appTooltip="Alejar" tooltipSide="left">
         <svg lucideZoomOut></svg>
       </button>
-      <button type="button" class="rail-btn" (click)="resetZoom()" [disabled]="zoom() === 1" data-tooltip="Zoom por defecto">
+      <button type="button" class="rail-btn" (click)="resetZoom()" [disabled]="zoom() === 1" appTooltip="Zoom por defecto" tooltipSide="left">
         <svg lucideRotateCcw></svg>
       </button>
-      <button type="button" class="rail-btn" (click)="zoomIn()" [disabled]="zoom() >= 3" data-tooltip="Acercar">
+      <button type="button" class="rail-btn" (click)="zoomIn()" [disabled]="zoom() >= 3" appTooltip="Acercar" tooltipSide="left">
         <svg lucideZoomIn></svg>
       </button>
 
       <div class="rail-divider"></div>
 
-      <button type="button" class="rail-btn" (click)="captureCurrentPage()" data-tooltip="Capturar página">
+      <button type="button" class="rail-btn" (click)="captureCurrentPage()" appTooltip="Capturar página" tooltipSide="left">
         <svg lucideCamera></svg>
       </button>
 
       <div class="rail-divider"></div>
 
-      <a routerLink="/" class="rail-btn home" data-tooltip="Volver al inicio">
+      <a routerLink="/" class="rail-btn home" appTooltip="Volver al inicio" tooltipSide="left">
         <svg lucideHome></svg>
       </a>
     </nav>
