@@ -32,3 +32,14 @@ pub trait LibraryRepository {
     fn add_root(&self, path: &str) -> Result<(), String>;
     fn remove_root(&self, path: &str) -> Result<(), String>;
 }
+
+/// Empaqueta una carpeta plana de imágenes sueltas (páginas escaneadas sin
+/// agrupar aún) en uno o varios PDF, sin recomprimir — para bibliotecas que
+/// llegan como imágenes individuales en vez de CBZ/CBR/PDF ya hechos.
+pub trait PdfBuilder {
+    /// Imágenes de la carpeta (no recursivo), en orden natural.
+    fn list_images(&self, folder: &str) -> Result<Vec<String>, String>;
+    /// Construye `{folder}/{group_name}.pdf` con esas imágenes, en el orden
+    /// dado. Devuelve la ruta final del PDF generado.
+    fn build_pdf(&self, folder: &str, group_name: &str, file_names: &[String]) -> Result<String, String>;
+}

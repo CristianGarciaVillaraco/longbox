@@ -152,19 +152,21 @@ mod tests {
         assert_eq!(bytes, b"contenido-de-la-pagina-1");
     }
 
-    /// Validación manual contra un CBR real de la biblioteca del usuario
-    /// (RAR de verdad, confirmado por magic bytes). Se lanza a propósito
-    /// con `cargo test -- --ignored`.
+    /// Validación manual contra un CBR real (RAR de verdad, confirmado
+    /// por magic bytes). No se ejecuta en el test suite normal; se lanza
+    /// a propósito con `LONGBOX_TEST_CBR_PATH=<tu-archivo.cbr> cargo
+    /// test -- --ignored`.
     #[test]
     #[ignore]
     fn lists_and_reads_pages_of_a_real_cbr() {
-        let path = r"C:\library\comics\bersek manga\Berserk - Tomo 37 (#325-333).cbr";
+        let path = std::env::var("LONGBOX_TEST_CBR_PATH")
+            .expect("define LONGBOX_TEST_CBR_PATH con la ruta de un .cbr real");
         let reader = ComicArchiveReader;
-        let pages = reader.list_pages(path).unwrap();
+        let pages = reader.list_pages(&path).unwrap();
         println!("{} páginas en {}", pages.len(), path);
         assert!(!pages.is_empty());
 
-        let bytes = reader.read_page(path, &pages[0]).unwrap();
+        let bytes = reader.read_page(&path, &pages[0]).unwrap();
         println!("primera página ({}): {} bytes", pages[0], bytes.len());
         assert!(!bytes.is_empty());
     }

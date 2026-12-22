@@ -43,7 +43,9 @@ pub fn run() {
       commands::set_series_cover,
       commands::get_setting,
       commands::set_setting,
-      commands::save_screenshot
+      commands::save_screenshot,
+      commands::scan_image_folder,
+      commands::build_pdfs_from_images
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

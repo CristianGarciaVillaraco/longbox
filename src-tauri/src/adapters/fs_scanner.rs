@@ -218,14 +218,17 @@ mod tests {
         assert!(result.is_empty());
     }
 
-    /// Validación manual contra la biblioteca real del usuario. No se
-    /// ejecuta en el test suite normal porque depende de una ruta de esta
-    /// máquina; se lanza a propósito con `cargo test -- --ignored`.
+    /// Validación manual contra una biblioteca real (no una de prueba
+    /// generada). No se ejecuta en el test suite normal; se lanza a
+    /// propósito con `LONGBOX_TEST_LIBRARY_PATH=<tu-carpeta> cargo test
+    /// -- --ignored`.
     #[test]
     #[ignore]
     fn scans_real_user_library() {
+        let path = std::env::var("LONGBOX_TEST_LIBRARY_PATH")
+            .expect("define LONGBOX_TEST_LIBRARY_PATH con la ruta de tu biblioteca real");
         let scanner = FsScanner;
-        let result = scanner.scan(r"C:\library\comics").unwrap();
+        let result = scanner.scan(&path).unwrap();
 
         for (series, titles) in &result {
             println!("== {} ({} títulos) ==", series.name, titles.len());
@@ -237,6 +240,6 @@ mod tests {
             }
         }
 
-        assert_eq!(result.len(), 2, "se esperaban 2 series (bersek manga, Invincibol pdf)");
+        assert!(!result.is_empty(), "no se encontró ninguna serie en {path}");
     }
 }

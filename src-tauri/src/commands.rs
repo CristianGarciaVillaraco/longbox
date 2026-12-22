@@ -2,11 +2,12 @@
 // puerto (ports::), nunca contiene lógica de negocio directamente.
 use crate::adapters::archive_reader::ComicArchiveReader;
 use crate::adapters::fs_scanner::FsScanner;
+use crate::adapters::pdf_builder::ImagePdfBuilder;
 use crate::adapters::sqlite_repo::SqliteRepo;
 use crate::domain::progress::Progress;
 use crate::domain::series::Series;
 use crate::domain::title::{FileFormat, ReadingDirection, Title};
-use crate::ports::{ArchiveReader, LibraryRepository, LibraryScanner};
+use crate::ports::{ArchiveReader, LibraryRepository, LibraryScanner, PdfBuilder};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
@@ -325,4 +326,46 @@ pub fn save_screenshot(
     let path = dir.join(sanitize_path_segment(&file_name));
     fs::write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().to_string())
+}
+
+// --- Creación de PDF a partir de una carpeta de imágenes sueltas ---
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct PdfGroupDto {
+    pub name: String,
+    pub files: Vec<String>,
+}
+
+/// Imágenes sueltas (no recursivo) de una carpeta, en orden natural —
+/// punto de partida para que el usuario las agrupe en tomos en la UI.
+#[tauri::command]
+pub fn scan_image_folder(folder: String) -> Result<Vec<String>, String> {
+    ImagePdfBuilder.list_images(&folder)
+}
+
+/// Construye un PDF por grupo (tomo) en la misma carpeta de origen. Si
+/// `add_to_library` es true, además escanea esa carpeta y la guarda,
+/// para que los PDF recién creados aparezcan ya en la biblioteca.
+#[tauri::command]
+pub fn build_pdfs_from_images(
+    app: AppHandle,
+    folder: String,
+    groups: Vec<PdfGroupDto>,
+    add_to_library: bool,
+) -> Result<Vec<String>, String> {
+    let mut paths = Vec::with_capacity(groups.len());
+    for group in &groups {
+        let path = ImagePdfBuilder.build_pdf(&folder, &group.name, &group.files)?;
+        paths.push(path);
+    }
+
+    if add_to_library {
+        let found = FsScanner.scan(&folder)?;
+        let repo = SqliteRepo::new(db_path(&app)?);
+        for (series, titles) in found {
+            repo.save_series(&series, &titles)?;
+        }
+    }
+
+    Ok(paths)
 }

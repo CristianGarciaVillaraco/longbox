@@ -1,9 +1,9 @@
 [package]
 name = "app"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-license = ""
+description = "Lector de escritorio para PDF/CBR/CBZ con progreso de lectura por título"
+authors = ["Cristian Garcia Villaraco Aguilar"]
+license = "MIT"
 repository = ""
 edition = "2024"
 rust-version = "1.92"
@@ -29,6 +29,8 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 tauri = { version = "2.13.1", features = ["protocol-asset"] }
 base64 = "0.23.1"
 tauri-plugin-dialog = "2.8.4"
+printpdf = { version = "0.7", features = ["embedded_images"] }
+image = { version = "0.24", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
