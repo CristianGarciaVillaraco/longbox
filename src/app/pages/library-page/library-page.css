@@ -259,12 +259,16 @@
   color: #e4e1ea;
   border-radius: 999px;
   opacity: 0.6;
-  transition: opacity 0.15s ease, color 0.15s ease;
+  transition: opacity 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 
 .cover-wrap:hover .manage,
 .manage:focus-visible {
   opacity: 1;
+}
+
+.cover-wrap:hover .manage {
+  transform: translateY(-4px) scale(1.02);
 }
 
 .manage svg {
