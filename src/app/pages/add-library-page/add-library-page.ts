@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { LucideChevronDown, LucideChevronUp, LucidePlus, LucideX } from '@lucide/angular';
 import { LibraryService } from '../../library';
-import { FileFormat, ReadingDirection, SeriesDto } from '../../library.types';
+import { FileFormat, ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
 
 interface DraftTitle {
   id: string;
@@ -21,20 +21,57 @@ interface DraftGroup {
   titles: DraftTitle[];
 }
 
-function toDrafts(seriesList: SeriesDto[]): DraftTitle[] {
-  return seriesList.flatMap((serie) =>
-    serie.titles.map((t) => ({
-      id: t.id,
-      file_path: t.file_path,
-      file_format: t.file_format,
-      original_filename: t.original_filename,
-      display_title: t.display_title,
-      volume_number: t.volume_number,
-      reading_direction: t.reading_direction,
-      series_name: serie.name,
-      position: t.position
-    }))
-  );
+/** Reescanear una carpeta ya añadida antes propone, para CADA archivo,
+ *  una agrupación desde cero (nombre de serie por carpeta, orden por
+ *  nombre de archivo, sentido de lectura por defecto) — si se guardara
+ *  tal cual, cualquier personalización ya hecha en el detalle de la
+ *  serie (renombrado, reordenado a mano, sentido de lectura) se
+ *  perdería para TODOS los tomos de esa serie, no solo los nuevos. Para
+ *  los tomos que ya existían (mismo id = misma ruta de archivo) se
+ *  recupera lo ya guardado en vez de lo recién escaneado; los tomos de
+ *  verdad nuevos heredan el nombre de serie y el sentido de lectura ya
+ *  establecidos, y se añaden al final en vez de renumerar todo. */
+function toDrafts(
+  seriesList: SeriesDto[],
+  existingSeriesById: Map<string, SeriesDto>,
+  existingTitleById: Map<string, TitleDto>
+): DraftTitle[] {
+  return seriesList.flatMap((serie) => {
+    const existingSeries = existingSeriesById.get(serie.id);
+    const maxExistingPosition = existingSeries
+      ? Math.max(-1, ...existingSeries.titles.map((t) => t.position))
+      : -1;
+    const fallbackDirection = existingSeries?.titles[0]?.reading_direction ?? 'ltr';
+    let nextNewPosition = maxExistingPosition + 1;
+
+    return serie.titles.map((t) => {
+      const existing = existingTitleById.get(t.id);
+      if (existing) {
+        return {
+          id: t.id,
+          file_path: t.file_path,
+          file_format: t.file_format,
+          original_filename: t.original_filename,
+          display_title: existing.display_title,
+          volume_number: t.volume_number,
+          reading_direction: existing.reading_direction,
+          series_name: existingSeriesById.get(existing.series_id)?.name ?? serie.name,
+          position: existing.position
+        };
+      }
+      return {
+        id: t.id,
+        file_path: t.file_path,
+        file_format: t.file_format,
+        original_filename: t.original_filename,
+        display_title: t.display_title,
+        volume_number: t.volume_number,
+        reading_direction: fallbackDirection,
+        series_name: existingSeries?.name ?? serie.name,
+        position: nextNewPosition++
+      };
+    });
+  });
 }
 
 @Component({
@@ -90,8 +127,16 @@ export class AddLibraryPage implements OnInit {
     this.scanning.set(true);
     this.error.set(null);
     try {
+      if (this.library.library().length === 0) {
+        await this.library.refresh();
+      }
+      const existingSeriesById = new Map(this.library.library().map((s) => [s.id, s]));
+      const existingTitleById = new Map<string, TitleDto>(
+        this.library.library().flatMap((s) => s.titles.map((t) => [t.id, t] as const))
+      );
+
       const result = await this.library.scan(rootPath);
-      this.drafts.set(toDrafts(result));
+      this.drafts.set(toDrafts(result, existingSeriesById, existingTitleById));
       this.covers.set({});
       this.scanned.set(true);
     } catch (err) {
