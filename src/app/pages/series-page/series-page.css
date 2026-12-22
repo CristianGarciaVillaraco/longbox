@@ -102,9 +102,12 @@
 }
 
 .reorder button {
+  width: 1.3rem;
+  height: 1.1rem;
+  padding: 0;
+  justify-content: center;
   background: transparent;
   color: var(--text-muted);
-  padding: 0.1rem 0.2rem;
   line-height: 1;
 }
 
