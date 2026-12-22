@@ -1,9 +1,9 @@
 <div class="library-page">
-  <div class="toolbar">
+  <div class="header">
     <h2>Biblioteca</h2>
-    <div class="toolbar-actions">
+    <div class="header-actions">
       <div class="filter-wrap">
-        <button type="button" class="icon-button" (click)="toggleFilterMenu()" title="Filtrar">
+        <button type="button" class="icon-button" (click)="toggleFilterMenu($event)" title="Filtrar">
           <svg lucideFilter></svg>
         </button>
         @if (filterMenuOpen()) {
@@ -43,16 +43,16 @@
     @for (card of cards(); track card.series.id; let i = $index, isFirst = $first) {
       <div
         class="card"
-        [class.featured]="isFirst && page() === 0 && card.fractionPercent > 0"
         [style.animation-delay]="(i * 35) + 'ms'"
       >
-        @if (isFirst && page() === 0 && card.fractionPercent > 0) {
-          <span class="continue-badge">Continuar</span>
-        }
         <div class="cover-wrap">
+          @if (isFirst && page() === 0 && card.fractionPercent > 0) {
+            <span class="continue-badge">Continuar</span>
+          }
           <button
             type="button"
             class="cover-button"
+            [class.featured]="isFirst && page() === 0 && card.fractionPercent > 0"
             [style.--hue]="card.hue"
             (click)="openSeries(card.series.id)"
           >

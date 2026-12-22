@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LucideFilter, LucidePlus, LucideSettings } from '@lucide/angular';
 import { LibraryService } from '../../library';
@@ -68,8 +68,14 @@ export class LibraryPage implements OnInit {
     this.page.set(0);
   }
 
-  toggleFilterMenu(): void {
+  toggleFilterMenu(event: Event): void {
+    event.stopPropagation();
     this.filterMenuOpen.update((open) => !open);
+  }
+
+  @HostListener('document:click')
+  closeFilterMenu(): void {
+    this.filterMenuOpen.set(false);
   }
 
   goToPage(delta: number): void {

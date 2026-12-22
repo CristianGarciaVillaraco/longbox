@@ -1,5 +1,5 @@
 <div class="add-library-page">
-  <header>
+  <header class="header">
     <h2>Añadir biblioteca</h2>
     <a routerLink="/" class="back-link">
       <svg lucideArrowLeft></svg>
@@ -11,7 +11,7 @@
     <h3>Carpetas configuradas</h3>
     <ul>
       @for (root of roots(); track root) {
-        <li>
+        <li class="root-row">
           <button type="button" class="root-scan" (click)="scan(root)" [disabled]="scanning()">
             {{ root }}
           </button>
