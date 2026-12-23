@@ -106,6 +106,10 @@ export class ReaderPage implements OnInit {
     return title ? deriveTomoLabel(title) : null;
   });
 
+  /** A partir de 4 cifras ("3000/5000") el par ya no cabe en el ancho
+   *  fijo del rail en una sola línea. */
+  protected readonly stackedPageRow = computed(() => this.totalPages() >= 1000);
+
   /** Tomo anterior/siguiente de la misma serie (por posición), o null si
    *  este ya es el primero/último — para saltar directo sin volver antes
    *  a la biblioteca. */
@@ -207,6 +211,11 @@ export class ReaderPage implements OnInit {
 
       await this.renderPage(title, this.currentPage());
       this.playPageTurnAnimation();
+      // Deja constancia de que este es el tomo/página actual aunque no se
+      // pase ninguna página: si no, un salto directo entre tomos (o cruzar
+      // el límite) nunca queda en el historial de progreso y "continuar
+      // leyendo" ignora por dónde se estuvo de verdad.
+      await this.persistProgress();
     } catch (err) {
       this.error.set(String(err));
     } finally {
@@ -365,6 +374,18 @@ export class ReaderPage implements OnInit {
   onPageInputChange(value: number): void {
     if (!Number.isFinite(value)) return;
     void this.goTo(Math.round(value));
+  }
+
+  /** Teclear el número de tomo en la insignia salta directo a ese tomo de
+   *  la misma serie — como los botones de tomo anterior/siguiente, entra
+   *  por la página 1. */
+  onTomoInputChange(value: number): void {
+    if (!Number.isFinite(value)) return;
+    const siblings = this.siblingTitles();
+    if (!siblings) return;
+    const target = siblings.sorted.find((t) => t.volume_number === Math.round(value));
+    if (!target || target.id === this.title()?.id) return;
+    void this.router.navigate(['/read', target.id], { queryParams: { openAt: 'start' } });
   }
 
   async goTo(page: number): Promise<void> {

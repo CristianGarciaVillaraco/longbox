@@ -171,6 +171,32 @@
   color: var(--text-muted);
 }
 
+.tomo-number-input {
+  field-sizing: content;
+  width: 1rem;
+  max-width: 2.5rem;
+  border: none;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: center;
+  padding: 0;
+}
+
+.tomo-number-input::-webkit-inner-spin-button,
+.tomo-number-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.tomo-number-input:hover,
+.tomo-number-input:focus {
+  border-bottom-color: var(--accent-strong);
+  outline: none;
+}
+
 /* Número de página (editable), flecha de sentido de lectura debajo —
    ya no es un botón más del rail, así que no lleva fondo ni hover
    propio. */
@@ -190,6 +216,34 @@
   align-items: baseline;
   gap: 0.1rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* Con números largos (miles de páginas) "3000/5000" no cabe en el ancho
+   fijo del rail — se parte en dos líneas, página actual arriba y total
+   debajo, en vez de desbordar o encogerse hasta ser ilegible. */
+.page-row.stacked {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.page-row.stacked .page-input {
+  text-align: center;
+  width: auto;
+}
+
+.page-row.stacked .slash {
+  display: none;
+}
+
+.page-row.stacked .page-total {
+  /* Sin línea propia: ya hay un separador de verdad del rail justo
+     debajo, entre este grupo y los botones — añadir otra aquí lo hacía
+     parecer tres secciones en vez de dos. El tamaño y el peso bastan
+     para distinguir "actual" (grande) de "total" (pequeño). */
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.8;
 }
 
 .page-input {

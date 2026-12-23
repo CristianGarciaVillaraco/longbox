@@ -39,15 +39,21 @@
     <nav class="side-rail">
       <div class="rail-info">
         @if (tomoLabel(); as tomo) {
-          <div class="tomo-badge" [appTooltip]="title()?.display_title ?? ''" tooltipSide="left">
+          <div class="tomo-badge">
             <span class="tomo-letters">{{ tomo.letters }}</span>
-            @if (tomo.number) {
-              <span class="tomo-number">{{ tomo.number }}</span>
+            @if (tomo.number !== null) {
+              <input
+                class="tomo-number-input"
+                type="number"
+                min="1"
+                [value]="tomo.number"
+                (change)="onTomoInputChange($any($event.target).valueAsNumber)"
+              />
             }
           </div>
           <div class="rail-divider thin"></div>
         }
-        <div class="page-row" [appTooltip]="title()?.display_title ?? ''" tooltipSide="left">
+        <div class="page-row" [class.stacked]="stackedPageRow()">
           <input
             class="page-input"
             type="number"
@@ -56,7 +62,7 @@
             [value]="currentPage()"
             (change)="onPageInputChange($any($event.target).valueAsNumber)"
           />
-          <span class="page-total">/{{ totalPages() }}</span>
+          <span class="page-total"><span class="slash">/</span>{{ totalPages() }}</span>
         </div>
       </div>
 
@@ -77,25 +83,25 @@
 
       <div class="rail-divider"></div>
 
-      <button type="button" class="rail-btn" (click)="zoomOut()" [disabled]="zoom() <= 1" appTooltip="Alejar" tooltipSide="left">
+      <button type="button" class="rail-btn" (click)="zoomOut()" [disabled]="zoom() <= 1">
         <svg lucideZoomOut></svg>
       </button>
-      <button type="button" class="rail-btn" (click)="resetZoom()" [disabled]="zoom() === 1" appTooltip="Zoom por defecto" tooltipSide="left">
+      <button type="button" class="rail-btn" (click)="resetZoom()" [disabled]="zoom() === 1">
         <svg lucideRotateCcw></svg>
       </button>
-      <button type="button" class="rail-btn" (click)="zoomIn()" [disabled]="zoom() >= 3" appTooltip="Acercar" tooltipSide="left">
+      <button type="button" class="rail-btn" (click)="zoomIn()" [disabled]="zoom() >= 3">
         <svg lucideZoomIn></svg>
       </button>
 
       <div class="rail-divider"></div>
 
-      <button type="button" class="rail-btn" (click)="captureCurrentPage()" appTooltip="Capturar página" tooltipSide="left">
+      <button type="button" class="rail-btn" (click)="captureCurrentPage()">
         <svg lucideCamera></svg>
       </button>
 
       <div class="rail-divider"></div>
 
-      <a routerLink="/" class="rail-btn home" appTooltip="Volver al inicio" tooltipSide="left">
+      <a routerLink="/" class="rail-btn home">
         <svg lucideHome></svg>
       </a>
     </nav>
