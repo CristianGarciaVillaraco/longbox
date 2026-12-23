@@ -139,6 +139,10 @@ export class ReaderPage implements OnInit {
   private pdfDoc: PDFDocumentProxy | null = null;
   private pageNames: string[] = [];
 
+  /** Descarta respuestas de `readPageBase64` que ya no sean la última
+   *  petición (puede llegar fuera de orden pasando página rápido). */
+  private renderRequestId = 0;
+
   private dragStartX = 0;
   private dragStartY = 0;
   private panStartX = 0;
@@ -394,6 +398,7 @@ export class ReaderPage implements OnInit {
     const clamped = Math.min(Math.max(page, 1), this.totalPages());
     if (clamped === this.currentPage()) return;
     this.currentPage.set(clamped);
+    this.resetZoom();
     await this.renderPage(title, clamped);
     this.playPageTurnAnimation();
     await this.persistProgress();
@@ -420,16 +425,41 @@ export class ReaderPage implements OnInit {
   }
 
   private async renderPage(title: TitleDto, page: number): Promise<void> {
+    const requestId = ++this.renderRequestId;
     if (title.file_format === 'pdf') {
-      await this.renderPdfPage(page);
+      await this.renderPdfPage(page, requestId);
     } else {
-      await this.renderArchivePage(title.file_path, page);
+      await this.renderArchivePage(title.file_path, page, requestId);
     }
   }
 
-  private async renderPdfPage(page: number): Promise<void> {
-    if (!this.pdfDoc || !this.canvasRef) return;
+  /** Pasar de página varias veces rápido sin esperar a que termine la
+   *  anterior lanzaba dos `render()` de PDF.js a la vez sobre el MISMO
+   *  canvas (que además se redimensiona justo antes) — de ahí el frame
+   *  en negro o a medias según la velocidad. `RenderTask.cancel()` solo
+   *  INICIA la cancelación (probado: incluso esperando su promesa
+   *  rechazada antes de re-render, PDF.js seguía quejándose de "same
+   *  canvas during multiple render() operations"), así que en vez de
+   *  pelear con ese timing se encola cada render detrás del anterior:
+   *  nunca hay dos `render()` a la vez sobre el mismo canvas. */
+  private pdfRenderQueue: Promise<void> = Promise.resolve();
+
+  private renderPdfPage(page: number, requestId: number): Promise<void> {
+    const run = this.pdfRenderQueue.then(() => this.renderPdfPageNow(page, requestId));
+    this.pdfRenderQueue = run.catch(() => {});
+    return run;
+  }
+
+  /** `requestId` descarta un render que quedó esperando en la cola si,
+   *  mientras tanto, se cruzó a otro tomo (otro `pdfDoc`) — si no, un
+   *  render tardío del tomo anterior podía pintarse encima del tomo
+   *  nuevo ya cargado (comprobado en la cola: solo evita que dos
+   *  `render()` compitan por el MISMO documento, no que uno de un
+   *  documento ya reemplazado se cuele después). */
+  private async renderPdfPageNow(page: number, requestId: number): Promise<void> {
+    if (!this.pdfDoc || !this.canvasRef || requestId !== this.renderRequestId) return;
     const pdfPage = await this.pdfDoc.getPage(page);
+    if (requestId !== this.renderRequestId) return;
     const viewport = pdfPage.getViewport({ scale: 1.5 });
     const canvas = this.canvasRef.nativeElement;
     const context = canvas.getContext('2d');
@@ -439,10 +469,14 @@ export class ReaderPage implements OnInit {
     await pdfPage.render({ canvasContext: context, viewport }).promise;
   }
 
-  private async renderArchivePage(filePath: string, page: number): Promise<void> {
+  /** La respuesta de `readPageBase64` puede llegar fuera de orden si se
+   *  pide página tras página sin esperar — solo se aplica si sigue
+   *  siendo la petición más reciente. */
+  private async renderArchivePage(filePath: string, page: number, requestId: number): Promise<void> {
     const pageName = this.pageNames[page - 1];
     if (!pageName) return;
     const base64 = await this.library.readPageBase64(filePath, pageName);
+    if (requestId !== this.renderRequestId) return;
     this.imageSrc.set(`data:${guessImageMime(pageName)};base64,${base64}`);
   }
 

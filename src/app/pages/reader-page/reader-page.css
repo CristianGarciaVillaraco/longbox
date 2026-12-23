@@ -134,6 +134,11 @@
   border-radius: 999px;
   padding: 0.65rem 0.5rem;
   backdrop-filter: blur(4px);
+  /* Clics rápidos y repetidos cerca del riel (pasar página a lo loco)
+     podían interpretarse como un arrastre de selección sobre las
+     etiquetas estáticas (letras del tomo, "/N" de página) — son solo
+     indicadores, nunca texto que tenga sentido seleccionar. */
+  user-select: none;
 }
 
 .rail-divider {
@@ -173,8 +178,8 @@
 
 .tomo-number-input {
   field-sizing: content;
-  width: 1rem;
-  max-width: 2.5rem;
+  width: 1.8rem;
+  max-width: 3rem;
   border: none;
   border-bottom: 1px solid transparent;
   background: transparent;
@@ -254,8 +259,8 @@
      field-sizing el input se ajusta al dígito real; el ancho fijo
      queda solo de respaldo donde no haya soporte. */
   field-sizing: content;
-  width: 1.4rem;
-  max-width: 2.5rem;
+  width: 2rem;
+  max-width: 3rem;
   background: transparent;
   border: none;
   border-bottom: 1px dashed transparent;
