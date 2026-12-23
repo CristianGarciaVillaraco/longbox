@@ -133,9 +133,19 @@ impl LibraryRepository for SqliteRepo {
     fn save_series(&self, series: &Series, titles: &[Title]) -> Result<(), String> {
         let conn = self.connect().map_err(|e| e.to_string())?;
 
+        // `cover` solo se pisa si llega un valor — si no, se conserva el
+        // que ya hubiera. Antes el UPDATE ni siquiera tocaba `cover`, así
+        // que cambiarla desde el detalle de la serie no se guardaba
+        // nunca en una serie ya existente (bug real, encontrado probando
+        // contra la biblioteca real). Con COALESCE en vez de un simple
+        // `excluded.cover` se evita además que un reescaneo sin volver a
+        // rellenar la portada la borre sin querer.
         conn.execute(
             "INSERT INTO series (id, name, display_order, cover) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(id) DO UPDATE SET name = excluded.name, display_order = excluded.display_order",
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                display_order = excluded.display_order,
+                cover = COALESCE(excluded.cover, series.cover)",
             params![series.id, series.name, series.display_order, series.cover],
         )
         .map_err(|e| e.to_string())?;
@@ -230,7 +240,7 @@ impl LibraryRepository for SqliteRepo {
             "INSERT INTO progress (title_id, current_page, total_pages, updated_at)
              VALUES (?1, ?2, ?3, datetime('now'))
              ON CONFLICT(title_id) DO UPDATE SET
-                current_page = excluded.current_page,
+                current_page = MAX(current_page, excluded.current_page),
                 total_pages = excluded.total_pages,
                 updated_at = excluded.updated_at",
             params![progress.title_id, progress.current_page, progress.total_pages],
@@ -330,6 +340,37 @@ mod tests {
         assert!(library[0].1[0].1.is_none());
     }
 
+    /// Bug real encontrado probando contra la biblioteca real: el UPDATE
+    /// del UPSERT de `save_series` no tocaba `cover`, así que cambiarla
+    /// desde el detalle de una serie YA GUARDADA no se persistía nunca
+    /// (solo funcionaba en el insert inicial, cuando la serie era nueva).
+    #[test]
+    fn updates_the_cover_of_an_already_saved_series() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let (series, titles) = sample_series_and_titles();
+        repo.save_series(&series, &titles).unwrap();
+
+        let mut with_cover = series.clone();
+        with_cover.cover = Some("https://example.com/cover.jpg".into());
+        repo.save_series(&with_cover, &titles).unwrap();
+
+        let loaded = repo.load_series().unwrap();
+        assert_eq!(loaded[0].cover, Some("https://example.com/cover.jpg".into()));
+
+        // Un reescaneo sin volver a rellenar la portada (cover: None) no
+        // debería borrar la que ya había.
+        let mut without_cover = series.clone();
+        without_cover.cover = None;
+        repo.save_series(&without_cover, &titles).unwrap();
+
+        let loaded_again = repo.load_series().unwrap();
+        assert_eq!(
+            loaded_again[0].cover,
+            Some("https://example.com/cover.jpg".into())
+        );
+    }
+
     #[test]
     fn loads_a_single_title_by_id() {
         let dir = tempfile::tempdir().unwrap();
@@ -378,6 +419,34 @@ mod tests {
         let library = repo.load_library().unwrap();
         let (_, progress) = &library[0].1[0];
         assert_eq!(progress.as_ref().unwrap().current_page, 6);
+    }
+
+    #[test]
+    fn saving_progress_never_regresses_the_current_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let (series, titles) = sample_series_and_titles();
+        repo.save_series(&series, &titles).unwrap();
+
+        repo.save_progress(&Progress {
+            title_id: "titulo-1".into(),
+            current_page: 40,
+            total_pages: 42,
+            updated_at: String::new(),
+        })
+        .unwrap();
+
+        // Volver a abrir el tomo (por ejemplo, un salto que siempre empieza
+        // en la página 1) no debe borrar lo ya leído.
+        repo.save_progress(&Progress {
+            title_id: "titulo-1".into(),
+            current_page: 1,
+            total_pages: 42,
+            updated_at: String::new(),
+        })
+        .unwrap();
+
+        assert_eq!(repo.load_progress("titulo-1").unwrap().unwrap().current_page, 40);
     }
 
     #[test]
