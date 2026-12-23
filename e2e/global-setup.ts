@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const CDP_VERSION_URL = 'http://localhost:9222/json/version';
-const BINARY_PATH = path.resolve(__dirname, '../src-tauri/target/debug/app.exe');
+const BINARY_PATH = path.resolve(__dirname, '../src-tauri/target/debug/longbox.exe');
 
 async function waitForCdp(timeoutMs = 20_000): Promise<void> {
   const start = Date.now();
