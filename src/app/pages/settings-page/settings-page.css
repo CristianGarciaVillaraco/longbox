@@ -1,22 +1,41 @@
+/* Mismo patrón que series-page.css/library-page.css: header a ancho
+   completo fuera del área de scroll, límite de ancho movido a
+   `.content` — si no, el header quedaba metido en la misma columna
+   centrada que el contenido y no llegaba al borde en pantalla ancha. */
 :host {
   display: block;
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 1.5rem;
+  height: 100%;
+}
+
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 .header {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 5;
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin: -1.5rem -1.5rem 1.5rem;
+  width: 100%;
   padding: 0.85rem 1.5rem;
   background: rgba(30, 29, 38, 0.97);
   backdrop-filter: blur(6px);
   box-shadow: 0 12px 16px -12px rgba(0, 0, 0, 0.55);
+}
+
+.scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  width: 100%;
+}
+
+.content {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.5rem;
 }
 
 .header h2 {

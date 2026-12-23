@@ -47,71 +47,75 @@
     </div>
   </div>
 
-  @if (rescanMsg(); as msg) {
-    <p class="rescan-msg">{{ msg }}</p>
-  }
+  <div class="scroll-area">
+  <div class="content">
+    @if (rescanMsg(); as msg) {
+      <p class="rescan-msg">{{ msg }}</p>
+    }
 
-  @if (library.loading()) {
-    <p>Cargando…</p>
-  }
+    @if (library.loading()) {
+      <p>Cargando…</p>
+    }
 
-  @if (library.error()) {
-    <p class="error">{{ library.error() }}</p>
-  }
+    @if (library.error()) {
+      <p class="error">{{ library.error() }}</p>
+    }
 
-  @if (!library.loading() && filteredCards().length === 0) {
-    <div class="empty-state">
-      @if (library.library().length === 0) {
-        <svg lucideLibraryBig class="empty-icon"></svg>
-        <p>Tu biblioteca está vacía.</p>
-        <a routerLink="/settings">Añade una carpeta para empezar a leer</a>
-      } @else {
-        <svg lucideSearchX class="empty-icon"></svg>
-        <p>{{ search() ? 'Ninguna serie coincide con "' + search() + '".' : 'Nada que mostrar con este filtro.' }}</p>
-      }
-    </div>
-  }
-
-  <div class="catalog">
-    @for (card of cards(); track card.series.id; let i = $index) {
-      <div
-        class="card"
-        [style.animation-delay]="(i * 35) + 'ms'"
-      >
-        <div class="card-inner">
-          <div class="cover-wrap">
-            <button
-              type="button"
-              class="cover-button"
-              [style.--hue]="card.hue"
-              (click)="openSeries(card.series.id)"
-            >
-              <div class="cover">
-                @if (card.coverSrc) {
-                  <img class="cover-img" [src]="card.coverSrc" alt="" />
-                } @else {
-                  <div class="cover-placeholder">{{ card.series.name }}</div>
-                }
-              </div>
-            </button>
-            <a class="manage" [routerLink]="['/series', card.series.id]">
-              <svg lucideSettings></svg>
-            </a>
-          </div>
-          <div class="card-footer">
-            <span class="name">{{ card.series.name }}</span>
-            <span class="count">{{ card.titleCount }}</span>
-          </div>
-        </div>
+    @if (!library.loading() && filteredCards().length === 0) {
+      <div class="empty-state">
+        @if (library.library().length === 0) {
+          <svg lucideLibraryBig class="empty-icon"></svg>
+          <p>Tu biblioteca está vacía.</p>
+          <a routerLink="/settings">Añade una carpeta para empezar a leer</a>
+        } @else {
+          <svg lucideSearchX class="empty-icon"></svg>
+          <p>{{ search() ? 'Ninguna serie coincide con "' + search() + '".' : 'Nada que mostrar con este filtro.' }}</p>
+        }
       </div>
     }
-  </div>
 
-  @if (totalPages() > 1) {
-    <nav class="pagination">
-      <button type="button" (click)="goToPage(-1)" [disabled]="page() === 0">‹</button>
-      <span>{{ page() + 1 }} / {{ totalPages() }}</span>
-      <button type="button" (click)="goToPage(1)" [disabled]="page() >= totalPages() - 1">›</button>
-    </nav>
-  }
+    <div class="catalog">
+      @for (card of cards(); track card.series.id; let i = $index) {
+        <div
+          class="card"
+          [style.animation-delay]="(i * 35) + 'ms'"
+        >
+          <div class="card-inner">
+            <div class="cover-wrap">
+              <button
+                type="button"
+                class="cover-button"
+                [style.--hue]="card.hue"
+                (click)="openSeries(card.series.id)"
+              >
+                <div class="cover">
+                  @if (card.coverSrc) {
+                    <img class="cover-img" [src]="card.coverSrc" alt="" />
+                  } @else {
+                    <div class="cover-placeholder">{{ card.series.name }}</div>
+                  }
+                </div>
+              </button>
+              <a class="manage" [routerLink]="['/series', card.series.id]">
+                <svg lucideSettings></svg>
+              </a>
+            </div>
+            <div class="card-footer">
+              <span class="name">{{ card.series.name }}</span>
+              <span class="count">{{ card.titleCount }}</span>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+
+    @if (totalPages() > 1) {
+      <nav class="pagination">
+        <button type="button" (click)="goToPage(-1)" [disabled]="page() === 0">‹</button>
+        <span>{{ page() + 1 }} / {{ totalPages() }}</span>
+        <button type="button" (click)="goToPage(1)" [disabled]="page() >= totalPages() - 1">›</button>
+      </nav>
+    }
+  </div>
+  </div>
 </div>
