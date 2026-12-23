@@ -34,10 +34,15 @@ export class LibraryPage implements OnInit {
   protected readonly rescanning = signal(false);
   protected readonly rescanMsg = signal<string | null>(null);
 
+  /** Portadas ya redimensionadas/cacheadas en disco, por id de serie —
+   *  se rellena en segundo plano (ver `cacheCovers`); hasta entonces (o
+   *  si falla) se muestra `resolveCoverSrc(series.cover)` tal cual. */
+  private readonly cachedCovers = signal<Record<string, string>>({});
+
   private readonly allCards = computed(() =>
     sortSeriesForCatalog(this.library.library()).map((series) => ({
       series,
-      coverSrc: resolveCoverSrc(series.cover),
+      coverSrc: this.cachedCovers()[series.id] ?? resolveCoverSrc(series.cover),
       status: seriesStatus(series),
       titleCount: series.titles.length,
       hue: hashHue(series.name)
@@ -62,7 +67,20 @@ export class LibraryPage implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.library.refresh();
+    void this.library.refresh().then(() => this.cacheCovers());
+  }
+
+  /** Dispara en segundo plano el cacheo de cualquier portada que aún no
+   *  lo tenga — no bloquea el render, cada una se sustituye sola al
+   *  terminar (ver `cachedCovers`). */
+  private cacheCovers(): void {
+    for (const series of this.library.library()) {
+      if (!series.cover || this.cachedCovers()[series.id]) continue;
+      void this.library.cacheCoverSrc(series.cover).then((cached) => {
+        if (!cached) return;
+        this.cachedCovers.update((map) => ({ ...map, [series.id]: cached }));
+      });
+    }
   }
 
   setFilter(filter: Filter): void {
@@ -96,6 +114,7 @@ export class LibraryPage implements OnInit {
     this.rescanMsg.set(null);
     try {
       const { newTitles, newSeries } = await this.library.quickRescan();
+      this.cacheCovers();
       this.rescanMsg.set(
         newTitles === 0
           ? 'No hay tomos nuevos.'

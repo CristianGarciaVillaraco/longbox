@@ -44,6 +44,8 @@ pub fn run() {
       commands::get_setting,
       commands::set_setting,
       commands::save_screenshot,
+      commands::cache_cover_from_path,
+      commands::cache_cover_from_bytes,
       commands::scan_image_folder,
       commands::build_pdfs_from_images
     ])

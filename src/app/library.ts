@@ -1,8 +1,18 @@
 import { Injectable, signal } from '@angular/core';
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { ProgressDto, SeriesDto, TitleDto } from './library.types';
 import { mergeScannedTitles } from './series-progress';
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  let binary = '';
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
 
 /** Capa fina sobre los comandos Tauri — ningún componente llama a `invoke` directamente. */
 @Injectable({ providedIn: 'root' })
@@ -37,6 +47,27 @@ export class LibraryService {
 
   async setSeriesCover(seriesId: string, cover: string | null): Promise<void> {
     await invoke('set_series_cover', { seriesId, cover });
+  }
+
+  /** Versión redimensionada y cacheada en disco de una portada (archivo
+   *  local o URL), para que la rejilla de la biblioteca no dependa del
+   *  downscaling por defecto del navegador — se ve más nítida reducida
+   *  de antemano con un filtro de calidad. Null si falla (el llamador
+   *  debe seguir mostrando `resolveCoverSrc(cover)` como alternativa). */
+  async cacheCoverSrc(cover: string): Promise<string | null> {
+    try {
+      if (/^https?:\/\//i.test(cover)) {
+        const response = await fetch(cover);
+        if (!response.ok) return null;
+        const dataBase64 = arrayBufferToBase64(await response.arrayBuffer());
+        const cachedPath = await invoke<string>('cache_cover_from_bytes', { sourceKey: cover, dataBase64 });
+        return convertFileSrc(cachedPath);
+      }
+      const cachedPath = await invoke<string>('cache_cover_from_path', { sourcePath: cover });
+      return convertFileSrc(cachedPath);
+    } catch {
+      return null;
+    }
   }
 
   async listPages(filePath: string): Promise<string[]> {

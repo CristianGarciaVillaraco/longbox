@@ -328,6 +328,76 @@ pub fn save_screenshot(
     Ok(path.to_string_lossy().to_string())
 }
 
+// --- Caché de portadas redimensionadas ---
+// El downscaling por defecto del navegador al mostrar una portada de
+// ~1000px en una tarjeta de ~170px se ve notablemente más suave que
+// reducirla antes con un filtro de calidad (Lanczos3) y dejar que el
+// navegador haga solo el último ajuste fino. Sin dependencia HTTP nueva:
+// para portadas por URL, el frontend ya descarga los bytes (tiene
+// `fetch`); aquí solo se decodifica, redimensiona y cachea en disco.
+
+const COVER_CACHE_MAX_DIM: u32 = 480;
+
+fn cover_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("cover_cache");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Clave de caché estable a partir de la URL o ruta original — si la
+/// portada cambia, cambia la clave y se genera una entrada nueva; la
+/// antigua queda huérfana (sin recolector de basura: alcance de un
+/// cambio tan pequeño no lo justifica).
+fn cache_key(source: &str) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    source.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+fn resize_and_write(bytes: &[u8], cache_path: &PathBuf) -> Result<(), String> {
+    let img = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    let longest = img.width().max(img.height());
+    let resized = if longest > COVER_CACHE_MAX_DIM {
+        let scale = COVER_CACHE_MAX_DIM as f32 / longest as f32;
+        img.resize(
+            (img.width() as f32 * scale) as u32,
+            (img.height() as f32 * scale) as u32,
+            image::imageops::FilterType::Lanczos3,
+        )
+    } else {
+        img
+    };
+    let mut out = fs::File::create(cache_path).map_err(|e| e.to_string())?;
+    resized
+        .write_to(&mut out, image::ImageOutputFormat::Jpeg(85))
+        .map_err(|e| e.to_string())
+}
+
+/// Portada ya en disco (archivo local elegido por el usuario).
+#[tauri::command]
+pub fn cache_cover_from_path(app: AppHandle, source_path: String) -> Result<String, String> {
+    let cache_path = cover_cache_dir(&app)?.join(format!("{}.jpg", cache_key(&source_path)));
+    if !cache_path.exists() {
+        let bytes = fs::read(&source_path).map_err(|e| e.to_string())?;
+        resize_and_write(&bytes, &cache_path)?;
+    }
+    Ok(cache_path.to_string_lossy().to_string())
+}
+
+/// Portada por URL: el frontend ya descargó los bytes (base64) vía
+/// `fetch`, aquí solo se redimensiona y cachea.
+#[tauri::command]
+pub fn cache_cover_from_bytes(app: AppHandle, source_key: String, data_base64: String) -> Result<String, String> {
+    let cache_path = cover_cache_dir(&app)?.join(format!("{}.jpg", cache_key(&source_key)));
+    if !cache_path.exists() {
+        let bytes = STANDARD.decode(&data_base64).map_err(|e| e.to_string())?;
+        resize_and_write(&bytes, &cache_path)?;
+    }
+    Ok(cache_path.to_string_lossy().to_string())
+}
+
 // --- Creación de PDF a partir de una carpeta de imágenes sueltas ---
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -368,4 +438,44 @@ pub fn build_pdfs_from_images(
     }
 
     Ok(paths)
+}
+
+#[cfg(test)]
+mod cover_cache_tests {
+    use super::*;
+
+    fn write_fake_image(path: &std::path::Path, width: u32, height: u32) {
+        let img = image::RgbImage::from_pixel(width, height, image::Rgb([200, 120, 60]));
+        img.save(path).unwrap();
+    }
+
+    #[test]
+    fn resizes_a_large_cover_down_to_the_cache_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.png");
+        write_fake_image(&source, 1000, 1400);
+        let bytes = fs::read(&source).unwrap();
+
+        let cache_path = dir.path().join("cached.jpg");
+        resize_and_write(&bytes, &cache_path).unwrap();
+
+        let cached = image::open(&cache_path).unwrap();
+        assert!(cached.width() <= COVER_CACHE_MAX_DIM);
+        assert!(cached.height() <= COVER_CACHE_MAX_DIM);
+    }
+
+    #[test]
+    fn leaves_a_small_cover_at_its_original_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.png");
+        write_fake_image(&source, 100, 140);
+        let bytes = fs::read(&source).unwrap();
+
+        let cache_path = dir.path().join("cached.jpg");
+        resize_and_write(&bytes, &cache_path).unwrap();
+
+        let cached = image::open(&cache_path).unwrap();
+        assert_eq!(cached.width(), 100);
+        assert_eq!(cached.height(), 140);
+    }
 }
