@@ -5,7 +5,7 @@
         <svg lucideArrowLeft></svg>
         Volver
       </a>
-      <h2>{{ series()?.name }}</h2>
+      <h2>{{ seriesName() }}</h2>
       @if (currentlyReading(); as current) {
         <p class="header-continue">
           <strong>{{ current.displayTitle }}</strong>
@@ -93,12 +93,10 @@
               (change)="setDisplayTitle(t.id, $any($event.target).value)"
             />
             @if (isFinished(t)) {
-              <span class="finished-mark" data-tooltip="Terminado">
+              <span class="finished-mark">
                 <svg lucideCheck></svg>
               </span>
             }
-            <a [routerLink]="['/read', t.id]">Abrir</a>
-
             <!-- Vista propia del clon flotante: el clon por defecto de CDK
                  pierde el `display:flex` del selector `.titles li` (ya no es
                  descendiente de `.titles` al moverse al overlay) y el

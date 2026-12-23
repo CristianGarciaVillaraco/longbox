@@ -1,8 +1,8 @@
 import { Component, HostListener, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { LucideFilter, LucideLibraryBig, LucideSearch, LucideSearchX, LucideSettings } from '@lucide/angular';
+import { LucideFilter, LucideLibraryBig, LucideRefreshCw, LucideSearch, LucideSearchX, LucideSettings } from '@lucide/angular';
 import { LibraryService } from '../../library';
-import { continueReadingTitleId, resolveCoverSrc, seriesReadFraction, sortSeriesForCatalog } from '../../series-progress';
+import { continueReadingTitleId, resolveCoverSrc, seriesStatus, sortSeriesForCatalog } from '../../series-progress';
 
 type Filter = 'all' | 'unread' | 'in-progress' | 'finished';
 
@@ -18,7 +18,7 @@ function hashHue(text: string): number {
 
 @Component({
   selector: 'app-library-page',
-  imports: [RouterLink, LucideFilter, LucideSettings, LucideLibraryBig, LucideSearchX, LucideSearch],
+  imports: [RouterLink, LucideFilter, LucideSettings, LucideLibraryBig, LucideSearchX, LucideSearch, LucideRefreshCw],
   templateUrl: './library-page.html',
   styleUrl: './library-page.css'
 })
@@ -31,12 +31,14 @@ export class LibraryPage implements OnInit {
   protected readonly filterMenuOpen = signal(false);
   protected readonly search = signal('');
   protected readonly page = signal(0);
+  protected readonly rescanning = signal(false);
+  protected readonly rescanMsg = signal<string | null>(null);
 
   private readonly allCards = computed(() =>
     sortSeriesForCatalog(this.library.library()).map((series) => ({
       series,
       coverSrc: resolveCoverSrc(series.cover),
-      fractionPercent: Math.round(seriesReadFraction(series) * 100),
+      status: seriesStatus(series),
       titleCount: series.titles.length,
       hue: hashHue(series.name)
     }))
@@ -47,9 +49,7 @@ export class LibraryPage implements OnInit {
     const query = this.search().trim().toLowerCase();
     return this.allCards().filter((card) => {
       if (query && !card.series.name.toLowerCase().includes(query)) return false;
-      if (filter === 'unread') return card.fractionPercent === 0;
-      if (filter === 'in-progress') return card.fractionPercent > 0 && card.fractionPercent < 100;
-      if (filter === 'finished') return card.fractionPercent >= 100;
+      if (filter !== 'all') return card.status === filter;
       return true;
     });
   });
@@ -88,6 +88,27 @@ export class LibraryPage implements OnInit {
 
   goToPage(delta: number): void {
     this.page.update((p) => Math.min(Math.max(p + delta, 0), this.totalPages() - 1));
+  }
+
+  async rescan(): Promise<void> {
+    if (this.rescanning()) return;
+    this.rescanning.set(true);
+    this.rescanMsg.set(null);
+    try {
+      const { newTitles, newSeries } = await this.library.quickRescan();
+      this.rescanMsg.set(
+        newTitles === 0
+          ? 'No hay tomos nuevos.'
+          : `${newTitles} tomo${newTitles === 1 ? '' : 's'} nuevo${newTitles === 1 ? '' : 's'}` +
+              (newSeries > 0 ? ` en ${newSeries} serie${newSeries === 1 ? '' : 's'} nueva${newSeries === 1 ? '' : 's'}` : '') +
+              '.'
+      );
+    } catch (err) {
+      this.rescanMsg.set(`Error al reescanear: ${String(err)}`);
+    } finally {
+      this.rescanning.set(false);
+      setTimeout(() => this.rescanMsg.set(null), 4000);
+    }
   }
 
   async openSeries(seriesId: string): Promise<void> {

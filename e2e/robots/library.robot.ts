@@ -12,7 +12,7 @@ export class LibraryRobot {
 
   /** "Añadir biblioteca" vive embebido dentro de Ajustes, no en su propia ruta. */
   async gotoAdd(): Promise<void> {
-    await this.page.locator('a[data-tooltip="Ajustes"]').click();
+    await this.page.locator('a.icon-button[routerLink="/settings"]').click();
     await this.page.locator('.roots').waitFor();
   }
 
@@ -32,7 +32,7 @@ export class LibraryRobot {
     // puede tirar abajo el target de CDP. Re-entra a Ajustes navegando
     // dentro de la SPA para que ngOnInit vuelva a pedir las roots.
     await this.page.getByRole('link', { name: 'Volver' }).click();
-    await this.page.locator('a[data-tooltip="Ajustes"]').click();
+    await this.page.locator('a.icon-button[routerLink="/settings"]').click();
     await this.page.locator('.roots').waitFor();
   }
 

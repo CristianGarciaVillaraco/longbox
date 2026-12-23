@@ -18,7 +18,6 @@
           class="icon-button"
           [class.active]="filter() !== 'all'"
           (click)="toggleFilterMenu($event)"
-          data-tooltip="Filtrar"
         >
           <svg lucideFilter></svg>
           @if (filter() !== 'all') {
@@ -34,11 +33,23 @@
           </div>
         }
       </div>
-      <a routerLink="/settings" class="icon-button" data-tooltip="Ajustes">
+      <button
+        type="button"
+        class="icon-button"
+        (click)="rescan()"
+        [disabled]="rescanning()"
+      >
+        <svg lucideRefreshCw [class.spinning]="rescanning()"></svg>
+      </button>
+      <a routerLink="/settings" class="icon-button">
         <svg lucideSettings></svg>
       </a>
     </div>
   </div>
+
+  @if (rescanMsg(); as msg) {
+    <p class="rescan-msg">{{ msg }}</p>
+  }
 
   @if (library.loading()) {
     <p>Cargando…</p>
@@ -75,19 +86,15 @@
               [style.--hue]="card.hue"
               (click)="openSeries(card.series.id)"
             >
-              <div class="cover" [style.--fraction]="card.fractionPercent + '%'">
+              <div class="cover">
                 @if (card.coverSrc) {
-                  <img class="cover-img grayscale" [src]="card.coverSrc" alt="" />
-                  <img class="cover-img color" [src]="card.coverSrc" alt="" />
+                  <img class="cover-img" [src]="card.coverSrc" alt="" />
                 } @else {
                   <div class="cover-placeholder">{{ card.series.name }}</div>
                 }
               </div>
-              @if (card.fractionPercent > 0) {
-                <span class="percent-badge">{{ card.fractionPercent }}%</span>
-              }
             </button>
-            <a class="manage" [routerLink]="['/series', card.series.id]" data-tooltip="Gestionar">
+            <a class="manage" [routerLink]="['/series', card.series.id]">
               <svg lucideSettings></svg>
             </a>
           </div>

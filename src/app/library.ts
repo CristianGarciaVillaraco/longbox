@@ -2,6 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { ProgressDto, SeriesDto, TitleDto } from './library.types';
+import { mergeScannedTitles } from './series-progress';
 
 /** Capa fina sobre los comandos Tauri — ningún componente llama a `invoke` directamente. */
 @Injectable({ providedIn: 'root' })
@@ -106,5 +107,69 @@ export class LibraryService {
     addToLibrary: boolean
   ): Promise<string[]> {
     return invoke<string[]>('build_pdfs_from_images', { folder, groups, addToLibrary });
+  }
+
+  /** Reescanea todas las carpetas configuradas y guarda directamente,
+   *  sin pantalla de confirmación — para el botón de refresco rápido de
+   *  la biblioteca. Usa la misma fusión que "Añadir biblioteca" (ver
+   *  `mergeScannedTitles`), así que no pisa personalizaciones ya
+   *  hechas: solo añade tomos/series de verdad nuevos. */
+  async quickRescan(): Promise<{ newTitles: number; newSeries: number }> {
+    const roots = await this.loadRoots();
+    const existingLibrary = this.library();
+    const existingSeriesById = new Map(existingLibrary.map((s) => [s.id, s]));
+    const existingTitleById = new Map<string, TitleDto>(
+      existingLibrary.flatMap((s) => s.titles.map((t) => [t.id, t] as const))
+    );
+
+    const bySeriesId = new Map<string, { name: string; titles: ReturnType<typeof mergeScannedTitles> }>();
+    for (const root of roots) {
+      const scanned = await this.scan(root);
+      const merged = mergeScannedTitles(scanned, existingSeriesById, existingTitleById);
+      for (const title of merged) {
+        const group = bySeriesId.get(title.series_id) ?? { name: title.series_name, titles: [] };
+        group.name = title.series_name;
+        group.titles.push(title);
+        bySeriesId.set(title.series_id, group);
+      }
+    }
+
+    let newTitles = 0;
+    let newSeries = 0;
+    let nextDisplayOrder = Math.max(-1, ...existingLibrary.map((s) => s.display_order), -1) + 1;
+    const seriesList: SeriesDto[] = [];
+
+    for (const [seriesId, group] of bySeriesId) {
+      const existingSeries = existingSeriesById.get(seriesId);
+      if (!existingSeries) newSeries++;
+      const sortedTitles = [...group.titles].sort((a, b) => a.position - b.position);
+      for (const t of sortedTitles) {
+        if (!existingTitleById.has(t.id)) newTitles++;
+      }
+      seriesList.push({
+        id: seriesId,
+        name: group.name,
+        display_order: existingSeries?.display_order ?? nextDisplayOrder++,
+        cover: existingSeries?.cover,
+        titles: sortedTitles.map((t, index) => ({
+          id: t.id,
+          series_id: seriesId,
+          file_path: t.file_path,
+          file_format: t.file_format,
+          original_filename: t.original_filename,
+          display_title: t.display_title,
+          volume_number: t.volume_number,
+          reading_direction: t.reading_direction,
+          position: index
+        }))
+      });
+    }
+
+    if (seriesList.length > 0) {
+      await this.save(seriesList);
+      await this.refresh();
+    }
+
+    return { newTitles, newSeries };
   }
 }

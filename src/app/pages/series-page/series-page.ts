@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LucideArrowLeft, LucideCheck, LucideChevronDown, LucideGripVertical } from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
-import { continueReadingTitleId, resolveCoverSrc } from '../../series-progress';
+import { continueReadingTitleId, isTitleFinished, resolveCoverSrc } from '../../series-progress';
 
 const DIRECTION_LABELS: Record<ReadingDirection, string> = {
   ltr: 'Occidental (izquierda a derecha)',
@@ -92,7 +92,7 @@ export class SeriesPage implements OnInit {
   }
 
   isFinished(title: TitleDto): boolean {
-    return !!title.progress && title.progress.current_page >= title.progress.total_pages;
+    return isTitleFinished(title);
   }
 
   setDisplayTitle(titleId: string, value: string): void {
