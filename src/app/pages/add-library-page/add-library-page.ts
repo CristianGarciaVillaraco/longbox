@@ -32,7 +32,12 @@ export class AddLibraryPage implements OnInit {
 
   protected readonly roots = signal<string[]>([]);
   protected readonly drafts = signal<DraftTitle[]>([]);
-  protected readonly covers = signal<Record<string, string>>({});
+  // `Partial<...>` porque de verdad puede faltar la clave (no toda
+  // serie tiene portada puesta) — con `Record<string, string>` a secas
+  // el compilador tipaba el acceso por índice como `string` siempre,
+  // así que el `?? ''` del template se marcaba como código muerto (NG8102)
+  // cuando en runtime sí hacía falta.
+  protected readonly covers = signal<Partial<Record<string, string>>>({});
   protected readonly scanning = signal(false);
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
