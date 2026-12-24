@@ -31,8 +31,12 @@
     ]
   },
   "lint-staged": {
-    "*.{ts,html,css,json,md}": ["prettier --write"],
-    "*.ts": ["eslint --fix"]
+    "*.{ts,html,css,json,md}": [
+      "prettier --write"
+    ],
+    "*.ts": [
+      "eslint --fix"
+    ]
   },
   "private": true,
   "dependencies": {
