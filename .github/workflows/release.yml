@@ -1,0 +1,48 @@
+name: Release
+
+# Se dispara al subir una etiqueta vN.N.N (ej. v0.2.0) — no en cada push,
+# para no generar una release por cada commit. El tag hay que crearlo y
+# empujarlo a mano cuando de verdad se quiera publicar una versión nueva.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build de release (instaladores + portable)
+        run: npm run tauri build
+
+      - name: Empaquetar el portable en zip
+        shell: pwsh
+        run: |
+          Compress-Archive `
+            -Path src-tauri/target/release/longbox.exe `
+            -DestinationPath longbox-${{ github.ref_name }}-portable.zip
+
+      - name: Crear la GitHub Release con los adjuntos
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create ${{ github.ref_name }} `
+            "src-tauri/target/release/bundle/msi/Longbox_*.msi" `
+            "src-tauri/target/release/bundle/nsis/Longbox_*-setup.exe" `
+            "longbox-${{ github.ref_name }}-portable.zip" `
+            --title "Longbox ${{ github.ref_name }}" `
+            --generate-notes
