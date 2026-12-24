@@ -102,4 +102,11 @@ export class LibraryRobot {
   async clickPackAsPdf(): Promise<void> {
     await this.page.getByRole('button', { name: /Empaquetar en PDF/ }).click();
   }
+
+  /** Captura suelta y fácil de abrir (a diferencia de la traza combinada
+   *  de toda la tanda) — para revisar visualmente un paso concreto de un
+   *  flow sin tener que abrir el visor de trazas. */
+  async screenshot(name: string): Promise<void> {
+    await this.page.screenshot({ path: `e2e/screenshots/${name}.png` });
+  }
 }

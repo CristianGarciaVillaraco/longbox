@@ -36,14 +36,17 @@ test('arrastrar una carpeta cae en la pantalla de confirmación de siempre', asy
     await app.dropPaths([seriesDir]);
     await expect(app.importFormatModal()).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 10_000 });
+  await app.screenshot('import-01-modal-formato');
   await app.clickPackAsPdf();
 
   // Tras importar, navega sola a Ajustes y auto-escanea la ruta resultante.
   await expect(app.seriesNameInputs()).toHaveValue(seriesName);
   await expect(app.titleRows()).toHaveCount(2);
+  await app.screenshot('import-02-confirmacion-auto-escaneada');
 
   await app.clickConfirmAndSave();
   // Sin asumir que es la única serie: la base de datos del e2e es
   // compartida entre todos los flows de la misma tanda.
   await expect(app.seriesHeadingsOnLibraryPage().filter({ hasText: seriesName })).toHaveCount(1);
+  await app.screenshot('import-03-guardada-en-biblioteca');
 });
