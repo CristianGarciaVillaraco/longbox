@@ -8,35 +8,42 @@
   </header>
 
   <div class="scroll-area">
-  <div class="content">
-    <section class="block">
-      <h3>Capturas de página</h3>
-      <p class="hint">
-        Carpeta donde se guardan las páginas capturadas desde el lector. Cada serie crea su
-        propia subcarpeta dentro de esta.
-      </p>
-      <div class="folder-row">
-        <input type="text" readonly [value]="screenshotsFolder() || 'Sin configurar'" />
-        <button type="button" (click)="pickScreenshotsFolder()">
-          <svg lucideFolderOpen></svg>
-          Elegir carpeta…
-        </button>
-      </div>
-    </section>
+    <div class="content">
+      <section class="block">
+        <h3>Capturas de página</h3>
+        <p class="hint">
+          Carpeta donde se guardan las páginas capturadas desde el lector. Cada serie crea su propia
+          subcarpeta dentro de esta.
+        </p>
+        <div class="folder-row">
+          <input type="text" readonly [value]="screenshotsFolder() || 'Sin configurar'" />
+          <button type="button" (click)="pickScreenshotsFolder()">
+            <svg lucideFolderOpen></svg>
+            Elegir carpeta…
+          </button>
+        </div>
+      </section>
 
-    @if (saved()) {
-      <p class="saved-msg">Guardado</p>
-    }
+      @if (saved()) {
+        <p class="saved-msg">Guardado</p>
+      }
 
-    <section class="block">
-      <h3>Biblioteca</h3>
-      <app-add-library-page></app-add-library-page>
-    </section>
+      <section class="block">
+        <h3>Biblioteca</h3>
+        <app-add-library-page></app-add-library-page>
+      </section>
 
-    <section class="block">
-      <h3>Crear PDF desde imágenes</h3>
-      <app-pdf-creator-page></app-pdf-creator-page>
-    </section>
-  </div>
+      <section class="block">
+        <h3>Crear PDF desde imágenes</h3>
+        <app-pdf-creator-page></app-pdf-creator-page>
+      </section>
+
+      <section class="block about-block">
+        <h3>Acerca de</h3>
+        <p class="about-name">{{ appName() || 'Longbox' }}</p>
+        <p class="about-line">Versión {{ appVersion() || '…' }}</p>
+        <p class="about-line">{{ appAuthor }}</p>
+      </section>
+    </div>
   </div>
 </div>

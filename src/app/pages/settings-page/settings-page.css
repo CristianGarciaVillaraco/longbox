@@ -103,3 +103,19 @@
   color: var(--accent-strong);
   font-size: 0.85em;
 }
+
+.about-block {
+  margin-bottom: 0;
+}
+
+.about-name {
+  margin: 0;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.about-line {
+  margin: 0.2rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
