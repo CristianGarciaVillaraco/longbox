@@ -1,4 +1,13 @@
-import { Component, ElementRef, HostListener, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  OnInit,
+  ViewChild,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideCamera,
@@ -10,7 +19,7 @@ import {
   LucideRotateCcw,
   LucideSearch,
   LucideZoomIn,
-  LucideZoomOut
+  LucideZoomOut,
 } from '@lucide/angular';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -72,10 +81,10 @@ function guessImageMime(name: string): string {
     LucideChevronsLeft,
     LucideChevronsRight,
     LucideSearch,
-    TooltipDirective
+    TooltipDirective,
   ],
   templateUrl: './reader-page.html',
-  styleUrl: './reader-page.css'
+  styleUrl: './reader-page.css',
 })
 export class ReaderPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -209,7 +218,12 @@ export class ReaderPage implements OnInit {
       // atrás entra por la última página, como pasar una hoja física.
       const openAt = this.route.snapshot.queryParamMap.get('openAt');
       const progress = await this.library.loadProgress(id);
-      const startPage = openAt === 'end' ? this.totalPages() : openAt === 'start' ? 1 : progress?.current_page ?? 1;
+      const startPage =
+        openAt === 'end'
+          ? this.totalPages()
+          : openAt === 'start'
+            ? 1
+            : (progress?.current_page ?? 1);
       this.currentPage.set(Math.min(Math.max(startPage, 1), Math.max(this.totalPages(), 1)));
       this.title.set(title);
 
@@ -410,9 +424,9 @@ export class ReaderPage implements OnInit {
     this.frameRef?.nativeElement.animate(
       [
         { opacity: 0.45, transform: 'scale(0.98)' },
-        { opacity: 1, transform: 'scale(1)' }
+        { opacity: 1, transform: 'scale(1)' },
       ],
-      { duration: 180, easing: 'ease-out' }
+      { duration: 180, easing: 'ease-out' },
     );
   }
 
@@ -446,7 +460,9 @@ export class ReaderPage implements OnInit {
 
   private renderPdfPage(page: number, requestId: number): Promise<void> {
     const run = this.pdfRenderQueue.then(() => this.renderPdfPageNow(page, requestId));
-    this.pdfRenderQueue = run.catch(() => {});
+    // Solo para no romper la cadena de la cola si este render falla — el
+    // error real lo sigue propagando `run`, que es lo que se devuelve.
+    this.pdfRenderQueue = run.catch(() => undefined);
     return run;
   }
 
@@ -472,7 +488,11 @@ export class ReaderPage implements OnInit {
   /** La respuesta de `readPageBase64` puede llegar fuera de orden si se
    *  pide página tras página sin esperar — solo se aplica si sigue
    *  siendo la petición más reciente. */
-  private async renderArchivePage(filePath: string, page: number, requestId: number): Promise<void> {
+  private async renderArchivePage(
+    filePath: string,
+    page: number,
+    requestId: number,
+  ): Promise<void> {
     const pageName = this.pageNames[page - 1];
     if (!pageName) return;
     const base64 = await this.library.readPageBase64(filePath, pageName);
@@ -486,7 +506,7 @@ export class ReaderPage implements OnInit {
     await this.library.saveProgress({
       title_id: title.id,
       current_page: this.currentPage(),
-      total_pages: this.totalPages()
+      total_pages: this.totalPages(),
     });
   }
 

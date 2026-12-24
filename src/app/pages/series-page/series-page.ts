@@ -1,14 +1,25 @@
-import { CdkDrag, CdkDragDrop, CdkDragPreview, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
+import {
+  CdkDrag,
+  CdkDragDrop,
+  CdkDragPreview,
+  CdkDropList,
+  moveItemInArray,
+} from '@angular/cdk/drag-drop';
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { LucideArrowLeft, LucideCheck, LucideChevronDown, LucideGripVertical } from '@lucide/angular';
+import {
+  LucideArrowLeft,
+  LucideCheck,
+  LucideChevronDown,
+  LucideGripVertical,
+} from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
 import { continueReadingTitleId, isTitleFinished, resolveCoverSrc } from '../../series-progress';
 
 const DIRECTION_LABELS: Record<ReadingDirection, string> = {
   ltr: 'Occidental (izquierda a derecha)',
-  rtl: 'Manga (derecha a izquierda)'
+  rtl: 'Manga (derecha a izquierda)',
 };
 
 @Component({
@@ -21,10 +32,10 @@ const DIRECTION_LABELS: Record<ReadingDirection, string> = {
     LucideChevronDown,
     CdkDropList,
     CdkDrag,
-    CdkDragPreview
+    CdkDragPreview,
   ],
   templateUrl: './series-page.html',
-  styleUrl: './series-page.css'
+  styleUrl: './series-page.css',
 })
 export class SeriesPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -45,10 +56,12 @@ export class SeriesPage implements OnInit {
 
   protected readonly directionOptions: { value: ReadingDirection; label: string }[] = [
     { value: 'ltr', label: DIRECTION_LABELS.ltr },
-    { value: 'rtl', label: DIRECTION_LABELS.rtl }
+    { value: 'rtl', label: DIRECTION_LABELS.rtl },
   ];
 
-  protected readonly readingDirectionLabel = computed(() => DIRECTION_LABELS[this.readingDirection()]);
+  protected readonly readingDirectionLabel = computed(
+    () => DIRECTION_LABELS[this.readingDirection()],
+  );
 
   protected readonly currentlyReading = computed(() => {
     const series = this.series();
@@ -60,7 +73,7 @@ export class SeriesPage implements OnInit {
     return {
       displayTitle: title.display_title,
       page: title.progress?.current_page ?? null,
-      total: title.progress?.total_pages ?? null
+      total: title.progress?.total_pages ?? null,
     };
   });
 
@@ -96,7 +109,9 @@ export class SeriesPage implements OnInit {
   }
 
   setDisplayTitle(titleId: string, value: string): void {
-    this.titles.update((all) => all.map((t) => (t.id === titleId ? { ...t, display_title: value } : t)));
+    this.titles.update((all) =>
+      all.map((t) => (t.id === titleId ? { ...t, display_title: value } : t)),
+    );
     void this.persist();
   }
 
@@ -155,7 +170,7 @@ export class SeriesPage implements OnInit {
       const titles = this.titles().map((t, index) => ({
         ...t,
         position: index,
-        reading_direction: direction
+        reading_direction: direction,
       }));
       await this.library.save([{ ...series, name, cover, titles }]);
       await this.library.refresh();

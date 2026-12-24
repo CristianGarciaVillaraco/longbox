@@ -1,8 +1,8 @@
 <div class="pdf-creator-page">
   <p class="hint">
-    Elige una carpeta con páginas sueltas en imagen (sin agrupar en tomos todavía). Se genera un
-    PDF por cada tomo que definas, a la resolución original de cada imagen, en esa misma carpeta —
-    y se añaden solos a la biblioteca al terminar.
+    Elige una carpeta con páginas sueltas en imagen (sin agrupar en tomos todavía). Se genera un PDF
+    por cada tomo que definas, a la resolución original de cada imagen, en esa misma carpeta — y se
+    añaden solos a la biblioteca al terminar.
   </p>
   <div class="folder-row">
     <input type="text" readonly [value]="folder() || 'Sin elegir'" />
@@ -30,8 +30,8 @@
   @if (scanned()) {
     <section class="confirm">
       <p class="hint">
-        Reordena con las flechas; para que una página pase a otro tomo escribe un nombre nuevo en
-        su campo "mover a tomo" (si no existe todavía, se crea).
+        Reordena con las flechas; para que una página pase a otro tomo escribe un nombre nuevo en su
+        campo "mover a tomo" (si no existe todavía, se crea).
       </p>
 
       @for (group of groups(); track group.name) {
@@ -52,7 +52,11 @@
                   <button type="button" (click)="moveUp(group, i)" [disabled]="i === 0">
                     <svg lucideChevronUp></svg>
                   </button>
-                  <button type="button" (click)="moveDown(group, i)" [disabled]="i === group.pages.length - 1">
+                  <button
+                    type="button"
+                    (click)="moveDown(group, i)"
+                    [disabled]="i === group.pages.length - 1"
+                  >
                     <svg lucideChevronDown></svg>
                   </button>
                 </div>

@@ -2,6 +2,10 @@ use crate::domain::progress::Progress;
 use crate::domain::series::Series;
 use crate::domain::title::Title;
 
+/// Una serie con sus títulos, cada uno con su progreso si lo tiene — lo
+/// que carga la vista de catálogo de una sola vez.
+pub type LibraryContents = Vec<(Series, Vec<(Title, Option<Progress>)>)>;
+
 /// Recorre una carpeta raíz y propone una agrupación en series — nunca
 /// persiste nada por sí mismo, eso lo decide el usuario en la UI.
 pub trait LibraryScanner {
@@ -21,7 +25,7 @@ pub trait LibraryRepository {
     /// Biblioteca completa con el progreso de cada título (join con
     /// `progress`) — es lo que necesita la vista de catálogo para pintar
     /// el porcentaje leído y decidir por dónde continuar.
-    fn load_library(&self) -> Result<Vec<(Series, Vec<(Title, Option<Progress>)>)>, String>;
+    fn load_library(&self) -> Result<LibraryContents, String>;
     fn load_title(&self, title_id: &str) -> Result<Option<Title>, String>;
     fn set_series_cover(&self, series_id: &str, cover: Option<String>) -> Result<(), String>;
     fn save_progress(&self, progress: &Progress) -> Result<(), String>;
@@ -41,5 +45,10 @@ pub trait PdfBuilder {
     fn list_images(&self, folder: &str) -> Result<Vec<String>, String>;
     /// Construye `{folder}/{group_name}.pdf` con esas imágenes, en el orden
     /// dado. Devuelve la ruta final del PDF generado.
-    fn build_pdf(&self, folder: &str, group_name: &str, file_names: &[String]) -> Result<String, String>;
+    fn build_pdf(
+        &self,
+        folder: &str,
+        group_name: &str,
+        file_names: &[String],
+    ) -> Result<String, String>;
 }

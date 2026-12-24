@@ -8,5 +8,5 @@ export const routes: Routes = [
   { path: '', component: LibraryPage },
   { path: 'series/:id', component: SeriesPage },
   { path: 'read/:id', component: ReaderPage },
-  { path: 'settings', component: SettingsPage }
+  { path: 'settings', component: SettingsPage },
 ];

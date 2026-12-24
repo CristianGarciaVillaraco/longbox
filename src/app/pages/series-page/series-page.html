@@ -18,106 +18,114 @@
   </header>
 
   <div class="scroll-area">
-  <div class="content">
-    @if (loading()) {
-      <p>Cargando…</p>
-    }
+    <div class="content">
+      @if (loading()) {
+        <p>Cargando…</p>
+      }
 
-    @if (error()) {
-      <p class="error">{{ error() }}</p>
-    }
+      @if (error()) {
+        <p class="error">{{ error() }}</p>
+      }
 
-    @if (series()) {
-      <div class="settings-grid">
-        <section class="cover-section">
-          <div class="cover-preview">
-            @if (resolveCoverSrc(coverInput())) {
-              <img [src]="resolveCoverSrc(coverInput())" alt="" />
-            } @else {
-              <div class="placeholder">Sin portada</div>
-            }
-          </div>
-          <div class="cover-form">
-            <label>
-              URL de portada
-              <input type="text" [value]="coverInput()" (change)="setCoverUrl($any($event.target).value)" />
-            </label>
-            <button type="button" (click)="pickCoverFile()">Elegir archivo…</button>
+      @if (series()) {
+        <div class="settings-grid">
+          <section class="cover-section">
+            <div class="cover-preview">
+              @if (resolveCoverSrc(coverInput())) {
+                <img [src]="resolveCoverSrc(coverInput())" alt="" />
+              } @else {
+                <div class="placeholder">Sin portada</div>
+              }
+            </div>
+            <div class="cover-form">
+              <label>
+                URL de portada
+                <input
+                  type="text"
+                  [value]="coverInput()"
+                  (change)="setCoverUrl($any($event.target).value)"
+                />
+              </label>
+              <button type="button" (click)="pickCoverFile()">Elegir archivo…</button>
 
-            <label>
-              Nombre mostrado
-              <input type="text" [value]="seriesName()" (change)="setSeriesName($any($event.target).value)" />
-            </label>
-          </div>
-        </section>
+              <label>
+                Nombre mostrado
+                <input
+                  type="text"
+                  [value]="seriesName()"
+                  (change)="setSeriesName($any($event.target).value)"
+                />
+              </label>
+            </div>
+          </section>
 
-        <section class="direction-section">
-          <span class="direction-section-title">Sentido de lectura</span>
-          <div class="direction-select" [class.open]="directionMenuOpen()">
-            <button type="button" class="direction-trigger" (click)="toggleDirectionMenu($event)">
-              {{ readingDirectionLabel() }}
-              <svg lucideChevronDown class="chevron"></svg>
-            </button>
-            @if (directionMenuOpen()) {
-              <div class="direction-options">
-                @for (option of directionOptions; track option.value) {
-                  <button
-                    type="button"
-                    class="direction-option"
-                    [class.selected]="option.value === readingDirection()"
-                    (click)="setSeriesReadingDirection(option.value)"
-                  >
-                    {{ option.label }}
-                    @if (option.value === readingDirection()) {
-                      <svg lucideCheck></svg>
-                    }
-                  </button>
-                }
-              </div>
-            }
-          </div>
-          <p class="hint">Se aplica a todos los tomos de esta serie.</p>
-        </section>
-      </div>
+          <section class="direction-section">
+            <span class="direction-section-title">Sentido de lectura</span>
+            <div class="direction-select" [class.open]="directionMenuOpen()">
+              <button type="button" class="direction-trigger" (click)="toggleDirectionMenu($event)">
+                {{ readingDirectionLabel() }}
+                <svg lucideChevronDown class="chevron"></svg>
+              </button>
+              @if (directionMenuOpen()) {
+                <div class="direction-options">
+                  @for (option of directionOptions; track option.value) {
+                    <button
+                      type="button"
+                      class="direction-option"
+                      [class.selected]="option.value === readingDirection()"
+                      (click)="setSeriesReadingDirection(option.value)"
+                    >
+                      {{ option.label }}
+                      @if (option.value === readingDirection()) {
+                        <svg lucideCheck></svg>
+                      }
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+            <p class="hint">Se aplica a todos los tomos de esta serie.</p>
+          </section>
+        </div>
 
-      <ul class="titles" cdkDropList (cdkDropListDropped)="drop($event)">
-        @for (t of titles(); track t.id) {
-          <li cdkDrag [cdkDragData]="t">
-            <span class="drag-handle" cdkDragHandle>
-              <svg lucideGripVertical></svg>
-            </span>
-            <input
-              class="display-title"
-              type="text"
-              [value]="t.display_title"
-              (change)="setDisplayTitle(t.id, $any($event.target).value)"
-            />
-            @if (isFinished(t)) {
-              <span class="finished-mark">
-                <svg lucideCheck></svg>
+        <ul class="titles" cdkDropList (cdkDropListDropped)="drop($event)">
+          @for (t of titles(); track t.id) {
+            <li cdkDrag [cdkDragData]="t">
+              <span class="drag-handle" cdkDragHandle>
+                <svg lucideGripVertical></svg>
               </span>
-            }
-            <!-- Vista propia del clon flotante: el clon por defecto de CDK
+              <input
+                class="display-title"
+                type="text"
+                [value]="t.display_title"
+                (change)="setDisplayTitle(t.id, $any($event.target).value)"
+              />
+              @if (isFinished(t)) {
+                <span class="finished-mark">
+                  <svg lucideCheck></svg>
+                </span>
+              }
+              <!-- Vista propia del clon flotante: el clon por defecto de CDK
                  pierde el `display:flex` del selector `.titles li` (ya no es
                  descendiente de `.titles` al moverse al overlay) y el
                  `value` del input clonado (es una propiedad, no se clona),
                  así que el texto se veía "roto" debajo del hueco. -->
-            <div *cdkDragPreview class="drag-preview">
-              <svg lucideGripVertical></svg>
-              <span>{{ t.display_title }}</span>
-            </div>
-          </li>
-        }
-      </ul>
+              <div *cdkDragPreview class="drag-preview">
+                <svg lucideGripVertical></svg>
+                <span>{{ t.display_title }}</span>
+              </div>
+            </li>
+          }
+        </ul>
 
-      <p class="autosave-status">
-        @if (saving()) {
-          Guardando…
-        } @else if (justSaved()) {
-          Guardado
-        }
-      </p>
-    }
-  </div>
+        <p class="autosave-status">
+          @if (saving()) {
+            Guardando…
+          } @else if (justSaved()) {
+            Guardado
+          }
+        </p>
+      }
+    </div>
   </div>
 </div>

@@ -17,7 +17,7 @@ interface DraftPageGroup {
   selector: 'app-pdf-creator-page',
   imports: [LucideChevronUp, LucideChevronDown],
   templateUrl: './pdf-creator-page.html',
-  styleUrl: './pdf-creator-page.css'
+  styleUrl: './pdf-creator-page.css',
 })
 export class PdfCreatorPage {
   private readonly library = inject(LibraryService);
@@ -42,7 +42,7 @@ export class PdfCreatorPage {
     }
     return [...byName.entries()].map(([name, pages]) => ({
       name,
-      pages: [...pages].sort((a, b) => a.position - b.position)
+      pages: [...pages].sort((a, b) => a.position - b.position),
     }));
   });
 
@@ -61,7 +61,9 @@ export class PdfCreatorPage {
     this.error.set(null);
     try {
       const files = await this.library.scanImageFolder(folder);
-      this.drafts.set(files.map((file_name, index) => ({ file_name, group_name: 'Tomo 1', position: index })));
+      this.drafts.set(
+        files.map((file_name, index) => ({ file_name, group_name: 'Tomo 1', position: index })),
+      );
       this.scanned.set(true);
     } catch (err) {
       this.error.set(String(err));
@@ -73,13 +75,17 @@ export class PdfCreatorPage {
   renameGroup(oldName: string, newName: string): void {
     const trimmed = newName.trim();
     if (!trimmed || trimmed === oldName) return;
-    this.drafts.update((all) => all.map((d) => (d.group_name === oldName ? { ...d, group_name: trimmed } : d)));
+    this.drafts.update((all) =>
+      all.map((d) => (d.group_name === oldName ? { ...d, group_name: trimmed } : d)),
+    );
   }
 
   moveToGroup(fileName: string, newGroupName: string): void {
     const trimmed = newGroupName.trim();
     if (!trimmed) return;
-    this.drafts.update((all) => all.map((d) => (d.file_name === fileName ? { ...d, group_name: trimmed } : d)));
+    this.drafts.update((all) =>
+      all.map((d) => (d.file_name === fileName ? { ...d, group_name: trimmed } : d)),
+    );
   }
 
   moveUp(group: DraftPageGroup, index: number): void {
@@ -101,7 +107,7 @@ export class PdfCreatorPage {
         if (d.file_name === fileA) return { ...d, position: posB };
         if (d.file_name === fileB) return { ...d, position: posA };
         return d;
-      })
+      }),
     );
   }
 
@@ -109,7 +115,10 @@ export class PdfCreatorPage {
     this.creating.set(true);
     this.error.set(null);
     try {
-      const groups = this.groups().map((g) => ({ name: g.name, files: g.pages.map((p) => p.file_name) }));
+      const groups = this.groups().map((g) => ({
+        name: g.name,
+        files: g.pages.map((p) => p.file_name),
+      }));
       const paths = await this.library.buildPdfsFromImages(this.folder(), groups, true);
       this.createdPaths.set(paths);
       this.scanned.set(false);

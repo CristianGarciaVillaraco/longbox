@@ -1,4 +1,12 @@
-import { Directive, ElementRef, HostListener, Input, OnDestroy, Renderer2, inject } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  HostListener,
+  Input,
+  OnDestroy,
+  Renderer2,
+  inject,
+} from '@angular/core';
 
 /** Tooltip que se añade a <body> en vez de vivir dentro del propio
  *  botón — hace falta para el rail del lector, que tiene
@@ -9,7 +17,7 @@ import { Directive, ElementRef, HostListener, Input, OnDestroy, Renderer2, injec
  *  la única forma de escapar es no ser descendiente de verdad. */
 @Directive({
   selector: '[appTooltip]',
-  standalone: true
+  standalone: true,
 })
 export class TooltipDirective implements OnDestroy {
   @Input('appTooltip') text = '';

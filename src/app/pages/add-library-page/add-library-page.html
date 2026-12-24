@@ -35,8 +35,8 @@
       <p class="hint">
         Revisa y corrige antes de guardar: nada se persiste todavía. Reordena con las flechas,
         renombra una serie, mueve un título suelto a otra escribiendo su nombre, edita el título
-        mostrado (el nombre de archivo original siempre se ve al lado) y añade una portada por
-        URL o eligiendo un archivo.
+        mostrado (el nombre de archivo original siempre se ve al lado) y añade una portada por URL o
+        eligiendo un archivo.
       </p>
 
       @for (group of groups(); track group.name) {
@@ -65,7 +65,11 @@
                   <button type="button" (click)="moveUp(group, i)" [disabled]="i === 0">
                     <svg lucideChevronUp></svg>
                   </button>
-                  <button type="button" (click)="moveDown(group, i)" [disabled]="i === group.titles.length - 1">
+                  <button
+                    type="button"
+                    (click)="moveDown(group, i)"
+                    [disabled]="i === group.titles.length - 1"
+                  >
                     <svg lucideChevronDown></svg>
                   </button>
                 </div>
@@ -75,7 +79,9 @@
                   [value]="t.display_title"
                   (change)="setDisplayTitle(t.id, $any($event.target).value)"
                 />
-                <span class="original" [title]="t.original_filename">{{ t.original_filename }}</span>
+                <span class="original" [title]="t.original_filename">{{
+                  t.original_filename
+                }}</span>
                 <span class="format">[{{ t.file_format }}]</span>
                 <select
                   [value]="t.reading_direction"

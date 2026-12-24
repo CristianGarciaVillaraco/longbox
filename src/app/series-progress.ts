@@ -16,7 +16,7 @@ export interface MergedTitle extends Omit<TitleDto, 'progress'> {
 export function mergeScannedTitles(
   scannedSeries: SeriesDto[],
   existingSeriesById: Map<string, SeriesDto>,
-  existingTitleById: Map<string, TitleDto>
+  existingTitleById: Map<string, TitleDto>,
 ): MergedTitle[] {
   return scannedSeries.flatMap((serie) => {
     const existingSeries = existingSeriesById.get(serie.id);
@@ -39,7 +39,7 @@ export function mergeScannedTitles(
           volume_number: t.volume_number,
           reading_direction: existing.reading_direction,
           position: existing.position,
-          series_name: existingSeriesById.get(existing.series_id)?.name ?? serie.name
+          series_name: existingSeriesById.get(existing.series_id)?.name ?? serie.name,
         };
       }
       return {
@@ -52,7 +52,7 @@ export function mergeScannedTitles(
         volume_number: t.volume_number,
         reading_direction: fallbackDirection,
         position: nextNewPosition++,
-        series_name: existingSeries?.name ?? serie.name
+        series_name: existingSeries?.name ?? serie.name,
       };
     });
   });
@@ -75,7 +75,9 @@ function currentBookmark(series: SeriesDto): { index: number; title: TitleDto } 
   const touched = sorted.filter((t) => t.progress);
   if (touched.length === 0) return null;
 
-  const latest = touched.reduce((a, b) => ((b.progress?.updated_at ?? '') > (a.progress?.updated_at ?? '') ? b : a));
+  const latest = touched.reduce((a, b) =>
+    (b.progress?.updated_at ?? '') > (a.progress?.updated_at ?? '') ? b : a,
+  );
   const index = sorted.findIndex((t) => t.id === latest.id);
   return { index, title: latest };
 }

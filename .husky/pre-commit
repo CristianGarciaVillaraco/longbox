@@ -1,0 +1,10 @@
+npx lint-staged
+
+# cargo fmt --check solo si hay .rs en staging — no tiene sentido pagar el
+# coste de invocar cargo en cada commit si no se tocó nada de Rust.
+if git diff --cached --name-only --diff-filter=ACM | grep -q '\.rs$'; then
+  (cd src-tauri && cargo fmt --check) || {
+    echo "cargo fmt encontró código Rust sin formatear — ejecuta 'cargo fmt' dentro de src-tauri/ y vuelve a intentar el commit."
+    exit 1
+  }
+fi

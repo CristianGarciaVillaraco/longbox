@@ -1,8 +1,8 @@
 use crate::domain::progress::Progress;
 use crate::domain::series::Series;
 use crate::domain::title::{FileFormat, ReadingDirection, Title};
-use crate::ports::LibraryRepository;
-use rusqlite::{params, Connection, OptionalExtension};
+use crate::ports::{LibraryContents, LibraryRepository};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::path::PathBuf;
 
 pub struct SqliteRepo {
@@ -110,20 +110,21 @@ fn load_titles_with_progress_for_series(
     conn: &Connection,
     series_id: &str,
 ) -> rusqlite::Result<Vec<(Title, Option<Progress>)>> {
-    let sql = format!(
-        "SELECT t.id, t.series_id, t.file_path, t.file_format, t.original_filename,
+    let sql = "SELECT t.id, t.series_id, t.file_path, t.file_format, t.original_filename,
                 t.display_title, t.volume_number, t.reading_direction, t.position,
                 p.title_id, p.current_page, p.total_pages, p.updated_at
          FROM titles t
          LEFT JOIN progress p ON p.title_id = t.id
          WHERE t.series_id = ?1
-         ORDER BY t.position"
-    );
-    let mut stmt = conn.prepare(&sql)?;
+         ORDER BY t.position";
+    let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map(params![series_id], |row| {
         let title = row_to_title(row)?;
         let has_progress: Option<String> = row.get(9)?;
-        let progress = has_progress.is_some().then(|| row_to_progress(row, 9)).transpose()?;
+        let progress = has_progress
+            .is_some()
+            .then(|| row_to_progress(row, 9))
+            .transpose()?;
         Ok((title, progress))
     })?;
     rows.collect()
@@ -199,18 +200,19 @@ impl LibraryRepository for SqliteRepo {
             })
             .map_err(|e| e.to_string())?;
 
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
-    fn load_library(&self) -> Result<Vec<(Series, Vec<(Title, Option<Progress>)>)>, String> {
+    fn load_library(&self) -> Result<LibraryContents, String> {
         let conn = self.connect().map_err(|e| e.to_string())?;
         let series_list = self.load_series()?;
 
         series_list
             .into_iter()
             .map(|series| {
-                let titles =
-                    load_titles_with_progress_for_series(&conn, &series.id).map_err(|e| e.to_string())?;
+                let titles = load_titles_with_progress_for_series(&conn, &series.id)
+                    .map_err(|e| e.to_string())?;
                 Ok((series, titles))
             })
             .collect()
@@ -243,7 +245,11 @@ impl LibraryRepository for SqliteRepo {
                 current_page = MAX(current_page, excluded.current_page),
                 total_pages = excluded.total_pages,
                 updated_at = excluded.updated_at",
-            params![progress.title_id, progress.current_page, progress.total_pages],
+            params![
+                progress.title_id,
+                progress.current_page,
+                progress.total_pages
+            ],
         )
         .map_err(|e| e.to_string())?;
         Ok(())
@@ -268,7 +274,8 @@ impl LibraryRepository for SqliteRepo {
         let rows = stmt
             .query_map([], |row| row.get::<_, String>(0))
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     fn add_root(&self, path: &str) -> Result<(), String> {
@@ -356,7 +363,10 @@ mod tests {
         repo.save_series(&with_cover, &titles).unwrap();
 
         let loaded = repo.load_series().unwrap();
-        assert_eq!(loaded[0].cover, Some("https://example.com/cover.jpg".into()));
+        assert_eq!(
+            loaded[0].cover,
+            Some("https://example.com/cover.jpg".into())
+        );
 
         // Un reescaneo sin volver a rellenar la portada (cover: None) no
         // debería borrar la que ya había.
@@ -414,7 +424,13 @@ mod tests {
             updated_at: String::new(),
         })
         .unwrap();
-        assert_eq!(repo.load_progress("titulo-1").unwrap().unwrap().current_page, 6);
+        assert_eq!(
+            repo.load_progress("titulo-1")
+                .unwrap()
+                .unwrap()
+                .current_page,
+            6
+        );
 
         let library = repo.load_library().unwrap();
         let (_, progress) = &library[0].1[0];
@@ -446,7 +462,13 @@ mod tests {
         })
         .unwrap();
 
-        assert_eq!(repo.load_progress("titulo-1").unwrap().unwrap().current_page, 40);
+        assert_eq!(
+            repo.load_progress("titulo-1")
+                .unwrap()
+                .unwrap()
+                .current_page,
+            40
+        );
     }
 
     #[test]
@@ -460,7 +482,10 @@ mod tests {
             .unwrap();
 
         let loaded = repo.load_series().unwrap();
-        assert_eq!(loaded[0].cover.as_deref(), Some("https://example.com/cover.jpg"));
+        assert_eq!(
+            loaded[0].cover.as_deref(),
+            Some("https://example.com/cover.jpg")
+        );
     }
 
     #[test]
@@ -474,10 +499,16 @@ mod tests {
         repo.add_root(r"C:\library\manga").unwrap();
         assert_eq!(
             repo.load_roots().unwrap(),
-            vec![r"C:\library\comics".to_string(), r"C:\library\manga".to_string()]
+            vec![
+                r"C:\library\comics".to_string(),
+                r"C:\library\manga".to_string()
+            ]
         );
 
         repo.remove_root(r"C:\library\comics").unwrap();
-        assert_eq!(repo.load_roots().unwrap(), vec![r"C:\library\manga".to_string()]);
+        assert_eq!(
+            repo.load_roots().unwrap(),
+            vec![r"C:\library\manga".to_string()]
+        );
     }
 }

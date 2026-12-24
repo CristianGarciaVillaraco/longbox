@@ -137,7 +137,7 @@ impl LibraryScanner for FsScanner {
             })
             .collect();
 
-        result.sort_by(|(a, _), (b, _)| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        result.sort_by_key(|(a, _)| a.name.to_lowercase());
         for (index, (series, _)) in result.iter_mut().enumerate() {
             series.display_order = index as i32;
         }
@@ -195,10 +195,7 @@ mod tests {
     fn detects_cbr_extension_that_is_actually_zip() {
         let dir = tempfile::tempdir().unwrap();
         let series_dir = dir.path().join("renombrado");
-        write_file(
-            &series_dir.join("tomo-1.cbr"),
-            b"PK\x03\x04fake-zip-body",
-        );
+        write_file(&series_dir.join("tomo-1.cbr"), b"PK\x03\x04fake-zip-body");
 
         let scanner = FsScanner;
         let result = scanner.scan(dir.path().to_str().unwrap()).unwrap();

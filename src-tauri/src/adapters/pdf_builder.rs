@@ -72,7 +72,12 @@ impl PdfBuilder for ImagePdfBuilder {
     /// de origen a 96dpi y la imagen se embebe a su resolución completa
     /// (vía `image` + `printpdf`, sin recomprimir ni reescalar) — así no
     /// se pierde nitidez por el camino.
-    fn build_pdf(&self, folder: &str, group_name: &str, file_names: &[String]) -> Result<String, String> {
+    fn build_pdf(
+        &self,
+        folder: &str,
+        group_name: &str,
+        file_names: &[String],
+    ) -> Result<String, String> {
         if file_names.is_empty() {
             return Err("el tomo no tiene páginas".into());
         }
@@ -82,14 +87,16 @@ impl PdfBuilder for ImagePdfBuilder {
         for file_name in file_names {
             let path = dir.join(file_name);
             let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let dynamic_image = image::load_from_memory(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+            let dynamic_image =
+                image::load_from_memory(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
             let width_mm = dynamic_image.width() as f32 / DPI * 25.4;
             let height_mm = dynamic_image.height() as f32 / DPI * 25.4;
             pages.push((dynamic_image, width_mm, height_mm));
         }
 
         let (_, first_w, first_h) = &pages[0];
-        let (doc, first_page, first_layer) = PdfDocument::new(group_name, Mm(*first_w), Mm(*first_h), "Página 1");
+        let (doc, first_page, first_layer) =
+            PdfDocument::new(group_name, Mm(*first_w), Mm(*first_h), "Página 1");
 
         let mut layer_ids = vec![(first_page, first_layer)];
         for (i, (_, w, h)) in pages.iter().enumerate().skip(1) {
@@ -97,7 +104,7 @@ impl PdfBuilder for ImagePdfBuilder {
             layer_ids.push((page, layer));
         }
 
-        for ((dynamic_image, _, _), (page_id, layer_id)) in pages.iter().zip(layer_ids.into_iter()) {
+        for ((dynamic_image, _, _), (page_id, layer_id)) in pages.iter().zip(layer_ids) {
             let layer = doc.get_page(page_id).get_layer(layer_id);
             let image = Image::from_dynamic_image(dynamic_image);
             image.add_to_layer(
@@ -111,7 +118,8 @@ impl PdfBuilder for ImagePdfBuilder {
 
         let output_path = dir.join(format!("{}.pdf", sanitize_path_segment(group_name)));
         let file = fs::File::create(&output_path).map_err(|e| e.to_string())?;
-        doc.save(&mut BufWriter::new(file)).map_err(|e| e.to_string())?;
+        doc.save(&mut BufWriter::new(file))
+            .map_err(|e| e.to_string())?;
 
         Ok(output_path.to_string_lossy().to_string())
     }
@@ -133,7 +141,9 @@ mod tests {
         write_fake_jpeg(&dir.path().join("pagina2.png"), 4, 4);
         fs::write(dir.path().join("notas.txt"), b"no es imagen").unwrap();
 
-        let names = ImagePdfBuilder.list_images(dir.path().to_str().unwrap()).unwrap();
+        let names = ImagePdfBuilder
+            .list_images(dir.path().to_str().unwrap())
+            .unwrap();
 
         assert_eq!(names, vec!["pagina2.png", "pagina10.png"]);
     }
