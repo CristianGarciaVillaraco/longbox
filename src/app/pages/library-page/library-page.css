@@ -225,7 +225,9 @@
 .card-inner {
   position: relative;
   border-radius: 8px;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .card:hover .card-inner {
@@ -289,7 +291,9 @@
   color: #e4e1ea;
   border-radius: 999px;
   opacity: 0.6;
-  transition: opacity 0.15s ease, color 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease;
 }
 
 .card:hover .manage,
@@ -326,4 +330,74 @@
 .card-footer .count {
   color: var(--text-muted);
   font-size: 0.75em;
+}
+
+/* --- Importar por arrastrar y soltar --- */
+
+.import-error {
+  margin-top: 1rem;
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  background: rgba(21, 20, 26, 0.9);
+  border: 2px dashed var(--accent);
+  color: var(--accent-strong);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.drop-overlay svg {
+  width: 48px;
+  height: 48px;
+}
+
+.import-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.import-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 20rem;
+  max-width: 28rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+}
+
+.import-modal h3 {
+  margin: 0 0 0.4rem;
+}
+
+.import-modal button {
+  text-align: left;
+}
+
+.import-modal button.cancel {
+  margin-top: 0.4rem;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 400;
+  text-align: center;
+}
+
+.import-modal button.cancel:hover {
+  color: var(--text);
 }

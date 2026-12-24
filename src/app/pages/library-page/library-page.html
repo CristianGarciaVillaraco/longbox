@@ -26,19 +26,34 @@
         </button>
         @if (filterMenuOpen()) {
           <div class="filter-menu">
-            <button type="button" [class.active]="filter() === 'all'" (click)="setFilter('all')">Todas</button>
-            <button type="button" [class.active]="filter() === 'unread'" (click)="setFilter('unread')">Sin empezar</button>
-            <button type="button" [class.active]="filter() === 'in-progress'" (click)="setFilter('in-progress')">En curso</button>
-            <button type="button" [class.active]="filter() === 'finished'" (click)="setFilter('finished')">Terminadas</button>
+            <button type="button" [class.active]="filter() === 'all'" (click)="setFilter('all')">
+              Todas
+            </button>
+            <button
+              type="button"
+              [class.active]="filter() === 'unread'"
+              (click)="setFilter('unread')"
+            >
+              Sin empezar
+            </button>
+            <button
+              type="button"
+              [class.active]="filter() === 'in-progress'"
+              (click)="setFilter('in-progress')"
+            >
+              En curso
+            </button>
+            <button
+              type="button"
+              [class.active]="filter() === 'finished'"
+              (click)="setFilter('finished')"
+            >
+              Terminadas
+            </button>
           </div>
         }
       </div>
-      <button
-        type="button"
-        class="icon-button"
-        (click)="rescan()"
-        [disabled]="rescanning()"
-      >
+      <button type="button" class="icon-button" (click)="rescan()" [disabled]="rescanning()">
         <svg lucideRefreshCw [class.spinning]="rescanning()"></svg>
       </button>
       <a routerLink="/settings" class="icon-button">
@@ -48,74 +63,123 @@
   </div>
 
   <div class="scroll-area">
-  <div class="content">
-    @if (rescanMsg(); as msg) {
-      <p class="rescan-msg">{{ msg }}</p>
-    }
+    <div class="content">
+      @if (rescanMsg(); as msg) {
+        <p class="rescan-msg">{{ msg }}</p>
+      }
 
-    @if (library.loading()) {
-      <p>Cargando…</p>
-    }
+      @if (library.loading()) {
+        <p>Cargando…</p>
+      }
 
-    @if (library.error()) {
-      <p class="error">{{ library.error() }}</p>
-    }
+      @if (library.error()) {
+        <p class="error">{{ library.error() }}</p>
+      }
 
-    @if (!library.loading() && filteredCards().length === 0) {
-      <div class="empty-state">
-        @if (library.library().length === 0) {
-          <svg lucideLibraryBig class="empty-icon"></svg>
-          <p>Tu biblioteca está vacía.</p>
-          <a routerLink="/settings">Añade una carpeta para empezar a leer</a>
-        } @else {
-          <svg lucideSearchX class="empty-icon"></svg>
-          <p>{{ search() ? 'Ninguna serie coincide con "' + search() + '".' : 'Nada que mostrar con este filtro.' }}</p>
-        }
-      </div>
-    }
-
-    <div class="catalog">
-      @for (card of cards(); track card.series.id; let i = $index) {
-        <div
-          class="card"
-          [style.animation-delay]="(i * 35) + 'ms'"
-        >
-          <div class="card-inner">
-            <div class="cover-wrap">
-              <button
-                type="button"
-                class="cover-button"
-                [style.--hue]="card.hue"
-                (click)="openSeries(card.series.id)"
-              >
-                <div class="cover">
-                  @if (card.coverSrc) {
-                    <img class="cover-img" [src]="card.coverSrc" alt="" />
-                  } @else {
-                    <div class="cover-placeholder">{{ card.series.name }}</div>
-                  }
-                </div>
-              </button>
-              <a class="manage" [routerLink]="['/series', card.series.id]">
-                <svg lucideSettings></svg>
-              </a>
-            </div>
-            <div class="card-footer">
-              <span class="name">{{ card.series.name }}</span>
-              <span class="count">{{ card.titleCount }}</span>
-            </div>
-          </div>
+      @if (!library.loading() && filteredCards().length === 0) {
+        <div class="empty-state">
+          @if (library.library().length === 0) {
+            <svg lucideLibraryBig class="empty-icon"></svg>
+            <p>Tu biblioteca está vacía.</p>
+            <a routerLink="/settings">Añade una carpeta para empezar a leer</a>
+          } @else {
+            <svg lucideSearchX class="empty-icon"></svg>
+            <p>
+              {{
+                search()
+                  ? 'Ninguna serie coincide con "' + search() + '".'
+                  : 'Nada que mostrar con este filtro.'
+              }}
+            </p>
+          }
         </div>
       }
-    </div>
 
-    @if (totalPages() > 1) {
-      <nav class="pagination">
-        <button type="button" (click)="goToPage(-1)" [disabled]="page() === 0">‹</button>
-        <span>{{ page() + 1 }} / {{ totalPages() }}</span>
-        <button type="button" (click)="goToPage(1)" [disabled]="page() >= totalPages() - 1">›</button>
-      </nav>
-    }
+      <div class="catalog">
+        @for (card of cards(); track card.series.id; let i = $index) {
+          <div class="card" [style.animation-delay]="i * 35 + 'ms'">
+            <div class="card-inner">
+              <div class="cover-wrap">
+                <button
+                  type="button"
+                  class="cover-button"
+                  [style.--hue]="card.hue"
+                  (click)="openSeries(card.series.id)"
+                >
+                  <div class="cover">
+                    @if (card.coverSrc) {
+                      <img class="cover-img" [src]="card.coverSrc" alt="" />
+                    } @else {
+                      <div class="cover-placeholder">{{ card.series.name }}</div>
+                    }
+                  </div>
+                </button>
+                <a class="manage" [routerLink]="['/series', card.series.id]">
+                  <svg lucideSettings></svg>
+                </a>
+              </div>
+              <div class="card-footer">
+                <span class="name">{{ card.series.name }}</span>
+                <span class="count">{{ card.titleCount }}</span>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+
+      @if (totalPages() > 1) {
+        <nav class="pagination">
+          <button type="button" (click)="goToPage(-1)" [disabled]="page() === 0">‹</button>
+          <span>{{ page() + 1 }} / {{ totalPages() }}</span>
+          <button type="button" (click)="goToPage(1)" [disabled]="page() >= totalPages() - 1">
+            ›
+          </button>
+        </nav>
+      }
+    </div>
   </div>
-  </div>
+
+  @if (importError(); as msg) {
+    <p class="error import-error">{{ msg }}</p>
+  }
 </div>
+
+@if (dragActive()) {
+  <div class="drop-overlay">
+    <svg lucideUpload></svg>
+    <p>Suelta aquí para añadirlo a la biblioteca</p>
+  </div>
+}
+
+@if (importStep() === 'choose-root') {
+  <div class="import-modal-backdrop">
+    <div class="import-modal">
+      <h3>¿En qué carpeta la añadimos?</h3>
+      @for (root of importRoots(); track root) {
+        <button type="button" (click)="chooseImportRoot(root)">{{ root }}</button>
+      }
+      <button type="button" class="cancel" (click)="cancelImport()">Cancelar</button>
+    </div>
+  </div>
+}
+
+@if (importStep() === 'choose-format') {
+  <div class="import-modal-backdrop">
+    <div class="import-modal">
+      <h3>Las imágenes sueltas que haya, ¿cómo las quieres?</h3>
+      <button type="button" (click)="chooseImportFormat(true)">
+        Empaquetar en PDF (un PDF por tomo)
+      </button>
+      <button type="button" (click)="chooseImportFormat(false)">Dejarlas como están</button>
+      <button type="button" class="cancel" (click)="cancelImport()">Cancelar</button>
+    </div>
+  </div>
+}
+
+@if (importStep() === 'importing') {
+  <div class="import-modal-backdrop">
+    <div class="import-modal">
+      <p>Importando…</p>
+    </div>
+  </div>
+}

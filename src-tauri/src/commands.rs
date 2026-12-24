@@ -2,13 +2,14 @@
 // puerto (ports::), nunca contiene lógica de negocio directamente.
 use crate::adapters::archive_reader::ComicArchiveReader;
 use crate::adapters::fs_scanner::FsScanner;
+use crate::adapters::import;
 use crate::adapters::pdf_builder::ImagePdfBuilder;
 use crate::adapters::sqlite_repo::SqliteRepo;
 use crate::domain::progress::Progress;
 use crate::domain::series::Series;
 use crate::domain::title::{FileFormat, ReadingDirection, Title};
-use crate::ports::{ArchiveReader, LibraryRepository, LibraryScanner, PdfBuilder};
-use base64::{engine::general_purpose::STANDARD, Engine};
+use crate::ports::{ArchiveReader, LibraryContents, LibraryRepository, LibraryScanner, PdfBuilder};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -156,7 +157,7 @@ fn pairs_to_series_dtos(pairs: Vec<(Series, Vec<Title>)>) -> Vec<SeriesDto> {
         .collect()
 }
 
-fn library_to_series_dtos(pairs: Vec<(Series, Vec<(Title, Option<Progress>)>)>) -> Vec<SeriesDto> {
+fn library_to_series_dtos(pairs: LibraryContents) -> Vec<SeriesDto> {
     pairs
         .into_iter()
         .map(|(series, titles)| SeriesDto {
@@ -211,7 +212,11 @@ pub fn get_title(app: AppHandle, title_id: String) -> Result<Option<TitleDto>, S
 }
 
 #[tauri::command]
-pub fn set_series_cover(app: AppHandle, series_id: String, cover: Option<String>) -> Result<(), String> {
+pub fn set_series_cover(
+    app: AppHandle,
+    series_id: String,
+    cover: Option<String>,
+) -> Result<(), String> {
     let repo = SqliteRepo::new(db_path(&app)?);
     repo.set_series_cover(&series_id, cover)
 }
@@ -244,7 +249,9 @@ pub fn save_progress(app: AppHandle, progress: ProgressDto) -> Result<(), String
 #[tauri::command]
 pub fn load_progress(app: AppHandle, title_id: String) -> Result<Option<ProgressDto>, String> {
     let repo = SqliteRepo::new(db_path(&app)?);
-    Ok(repo.load_progress(&title_id)?.map(|p| ProgressDto::from(&p)))
+    Ok(repo
+        .load_progress(&title_id)?
+        .map(|p| ProgressDto::from(&p)))
 }
 
 /// Carpetas raíz configuradas donde viven los cómics/mangas del usuario.
@@ -339,7 +346,11 @@ pub fn save_screenshot(
 const COVER_CACHE_MAX_DIM: u32 = 480;
 
 fn cover_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("cover_cache");
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("cover_cache");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -389,7 +400,11 @@ pub fn cache_cover_from_path(app: AppHandle, source_path: String) -> Result<Stri
 /// Portada por URL: el frontend ya descargó los bytes (base64) vía
 /// `fetch`, aquí solo se redimensiona y cachea.
 #[tauri::command]
-pub fn cache_cover_from_bytes(app: AppHandle, source_key: String, data_base64: String) -> Result<String, String> {
+pub fn cache_cover_from_bytes(
+    app: AppHandle,
+    source_key: String,
+    data_base64: String,
+) -> Result<String, String> {
     let cache_path = cover_cache_dir(&app)?.join(format!("{}.jpg", cache_key(&source_key)));
     if !cache_path.exists() {
         let bytes = STANDARD.decode(&data_base64).map_err(|e| e.to_string())?;
@@ -438,6 +453,21 @@ pub fn build_pdfs_from_images(
     }
 
     Ok(paths)
+}
+
+// --- Importar por arrastrar y soltar (carpeta/zip, posiblemente anidado) ---
+
+/// Extrae zips/rar anidados sin límite, limpia sobrantes, opcionalmente
+/// empaqueta carpetas de imágenes sueltas en PDF, y mueve el resultado a
+/// `destination_root`. Devuelve esa misma ruta para que el frontend la
+/// escanee con `scan_library`, igual que cualquier otra carpeta raíz.
+#[tauri::command]
+pub fn import_dropped_paths(
+    dropped_paths: Vec<String>,
+    destination_root: String,
+    pack_images_as_pdf: bool,
+) -> Result<String, String> {
+    import::import_dropped_paths(&dropped_paths, &destination_root, pack_images_as_pdf)
 }
 
 #[cfg(test)]

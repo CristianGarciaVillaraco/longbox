@@ -1,3 +1,4 @@
+import { chromium } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,6 +6,7 @@ import path from 'node:path';
 
 const CDP_VERSION_URL = 'http://localhost:9222/json/version';
 const BINARY_PATH = path.resolve(__dirname, '../src-tauri/target/debug/longbox.exe');
+const TRACE_PATH = path.resolve(__dirname, '../test-results/trace.zip');
 
 async function waitForCdp(timeoutMs = 20_000): Promise<void> {
   const start = Date.now();
@@ -28,7 +30,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
   const child: ChildProcess = spawn(BINARY_PATH, [], {
     stdio: 'ignore',
-    env: { ...process.env, LONGBOX_DB_PATH: dbPath }
+    env: { ...process.env, LONGBOX_DB_PATH: dbPath },
   });
 
   try {
@@ -38,7 +40,20 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     throw error;
   }
 
+  // Vídeo normal de Playwright no funciona aquí: los tests se conectan a
+  // una ventana ya existente vía CDP (`connectOverCDP`), no es Playwright
+  // quien crea el contexto, así que la opción `video` del config no tiene
+  // ningún efecto. La traza SÍ se puede adjuntar a un contexto ya
+  // existente — cubre toda la tanda en un solo archivo (capturas +
+  // snapshots DOM + timeline), se abre con `npx playwright show-trace
+  // e2e/../test-results/trace.zip`.
+  const browser = await chromium.connectOverCDP('http://localhost:9222');
+  const context = browser.contexts()[0];
+  await context.tracing.start({ screenshots: true, snapshots: true });
+
   return async () => {
+    await context.tracing.stop({ path: TRACE_PATH });
+    await browser.close();
     child.kill();
     rmSync(dbDir, { recursive: true, force: true });
   };

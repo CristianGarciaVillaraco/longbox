@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { LucideChevronDown, LucideChevronUp, LucidePlus, LucideX } from '@lucide/angular';
 import { LibraryService } from '../../library';
-import { FileFormat, ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
+import { ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
 import { MergedTitle, mergeScannedTitles } from '../../series-progress';
 
 type DraftTitle = MergedTitle;
@@ -15,7 +15,7 @@ interface DraftGroup {
 function toDrafts(
   seriesList: SeriesDto[],
   existingSeriesById: Map<string, SeriesDto>,
-  existingTitleById: Map<string, TitleDto>
+  existingTitleById: Map<string, TitleDto>,
 ): DraftTitle[] {
   return mergeScannedTitles(seriesList, existingSeriesById, existingTitleById);
 }
@@ -24,7 +24,7 @@ function toDrafts(
   selector: 'app-add-library-page',
   imports: [LucideX, LucidePlus, LucideChevronUp, LucideChevronDown],
   templateUrl: './add-library-page.html',
-  styleUrl: './add-library-page.css'
+  styleUrl: './add-library-page.css',
 })
 export class AddLibraryPage implements OnInit {
   private readonly library = inject(LibraryService);
@@ -54,12 +54,18 @@ export class AddLibraryPage implements OnInit {
       .sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()))
       .map(([name, titles]) => ({
         name,
-        titles: [...titles].sort((a, b) => a.position - b.position)
+        titles: [...titles].sort((a, b) => a.position - b.position),
       }));
   });
 
   async ngOnInit(): Promise<void> {
     this.roots.set(await this.library.loadRoots());
+
+    const pendingPath = this.library.pendingImportPath();
+    if (pendingPath) {
+      this.library.pendingImportPath.set(null);
+      await this.scan(pendingPath);
+    }
   }
 
   async addRootViaDialog(): Promise<void> {
@@ -83,7 +89,7 @@ export class AddLibraryPage implements OnInit {
       }
       const existingSeriesById = new Map(this.library.library().map((s) => [s.id, s]));
       const existingTitleById = new Map<string, TitleDto>(
-        this.library.library().flatMap((s) => s.titles.map((t) => [t.id, t] as const))
+        this.library.library().flatMap((s) => s.titles.map((t) => [t.id, t] as const)),
       );
 
       const result = await this.library.scan(rootPath);
@@ -101,7 +107,7 @@ export class AddLibraryPage implements OnInit {
     const trimmed = newName.trim();
     if (!trimmed || trimmed === oldName) return;
     this.drafts.update((all) =>
-      all.map((d) => (d.series_name === oldName ? { ...d, series_name: trimmed } : d))
+      all.map((d) => (d.series_name === oldName ? { ...d, series_name: trimmed } : d)),
     );
     this.covers.update((all) => {
       if (!(oldName in all)) return all;
@@ -114,19 +120,19 @@ export class AddLibraryPage implements OnInit {
     const trimmed = newSeriesName.trim();
     if (!trimmed) return;
     this.drafts.update((all) =>
-      all.map((d) => (d.id === titleId ? { ...d, series_name: trimmed } : d))
+      all.map((d) => (d.id === titleId ? { ...d, series_name: trimmed } : d)),
     );
   }
 
   setDisplayTitle(titleId: string, value: string): void {
     this.drafts.update((all) =>
-      all.map((d) => (d.id === titleId ? { ...d, display_title: value } : d))
+      all.map((d) => (d.id === titleId ? { ...d, display_title: value } : d)),
     );
   }
 
   setReadingDirection(titleId: string, value: ReadingDirection): void {
     this.drafts.update((all) =>
-      all.map((d) => (d.id === titleId ? { ...d, reading_direction: value } : d))
+      all.map((d) => (d.id === titleId ? { ...d, reading_direction: value } : d)),
     );
   }
 
@@ -149,7 +155,7 @@ export class AddLibraryPage implements OnInit {
         if (d.id === idA) return { ...d, position: posB };
         if (d.id === idB) return { ...d, position: posA };
         return d;
-      })
+      }),
     );
   }
 
@@ -181,8 +187,8 @@ export class AddLibraryPage implements OnInit {
           display_title: t.display_title,
           volume_number: t.volume_number,
           reading_direction: t.reading_direction,
-          position: titleIndex
-        }))
+          position: titleIndex,
+        })),
       }));
       await this.library.save(seriesList);
       await this.router.navigateByUrl('/');

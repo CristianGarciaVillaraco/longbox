@@ -23,5 +23,7 @@ test('escanea, confirma y guarda una carpeta real agrupada por carpeta inmediata
   await app.clickConfirmAndSave();
 
   // Guardar navega de vuelta a la biblioteca y debe verse ya persistido.
-  await expect(app.seriesHeadingsOnLibraryPage()).toHaveText(seriesName);
+  // Sin asumir que es la única serie: la base de datos del e2e es
+  // compartida entre todos los flows de la misma tanda.
+  await expect(app.seriesHeadingsOnLibraryPage().filter({ hasText: seriesName })).toHaveCount(1);
 });

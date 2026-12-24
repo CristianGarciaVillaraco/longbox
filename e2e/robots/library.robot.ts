@@ -1,5 +1,9 @@
 import { chromium, type Page } from '@playwright/test';
 
+interface TauriBridge {
+  invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown>;
+}
+
 /** Encapsula la interacción con la pantalla de biblioteca (scan + confirmación). */
 export class LibraryRobot {
   private constructor(private readonly page: Page) {}
@@ -24,7 +28,7 @@ export class LibraryRobot {
    */
   async addRootDirectly(path: string): Promise<void> {
     await this.page.evaluate(async (p) => {
-      const bridge = (window as unknown as { __TAURI_INTERNALS__: { invoke: Function } })
+      const bridge = (window as unknown as { __TAURI_INTERNALS__: TauriBridge })
         .__TAURI_INTERNALS__;
       await bridge.invoke('add_root', { path: p });
     }, path);
@@ -38,6 +42,13 @@ export class LibraryRobot {
 
   async scanRoot(path: string): Promise<void> {
     await this.page.locator('.root-scan', { hasText: path }).click();
+  }
+
+  async gotoLibrary(): Promise<void> {
+    await this.page.getByRole('link', { name: 'Volver' }).click();
+    // No `.catalog`: con la biblioteca vacía es una rejilla CSS sin hijos,
+    // colapsa a tamaño cero y Playwright la trata como oculta.
+    await this.page.locator('h2', { hasText: 'Biblioteca' }).waitFor();
   }
 
   async clickConfirmAndSave(): Promise<void> {
@@ -58,5 +69,37 @@ export class LibraryRobot {
 
   errorMessage() {
     return this.page.locator('p.error');
+  }
+
+  /**
+   * El arrastrar y soltar real lo dispara el SO (WebView2), algo que
+   * Playwright no puede simular — se emite el mismo evento interno que
+   * Tauri usa para avisar al frontend (`tauri://drag-drop`) a través del
+   * puente de eventos (`plugin:event|emit`), igual que `addRootDirectly`
+   * bypasea el diálogo nativo de carpeta invocando el comando
+   * directamente. Esto ejecuta el código de producción real (el mismo
+   * listener `onDragDropEvent` de `LibraryPage`), no un atajo de test.
+   */
+  async dropPaths(paths: string[]): Promise<void> {
+    await this.page.evaluate(async (droppedPaths) => {
+      const bridge = (window as unknown as { __TAURI_INTERNALS__: TauriBridge })
+        .__TAURI_INTERNALS__;
+      // `onDragDropEvent` escucha con `target: { kind: 'Webview', label }`
+      // (no un broadcast genérico) — hay que emitir con `emit_to` al mismo
+      // target, si no el listener nunca lo recibe.
+      await bridge.invoke('plugin:event|emit_to', {
+        target: { kind: 'AnyLabel', label: 'main' },
+        event: 'tauri://drag-drop',
+        payload: { paths: droppedPaths, position: { x: 0, y: 0 } },
+      });
+    }, paths);
+  }
+
+  importFormatModal() {
+    return this.page.locator('.import-modal', { hasText: 'imágenes sueltas' });
+  }
+
+  async clickPackAsPdf(): Promise<void> {
+    await this.page.getByRole('button', { name: /Empaquetar en PDF/ }).click();
   }
 }

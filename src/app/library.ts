@@ -21,6 +21,12 @@ export class LibraryService {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
 
+  /** Ruta ya importada (arrastrar y soltar en Biblioteca) pendiente de
+   *  escanear — `AddLibraryPage` la consume sola en su `ngOnInit` para
+   *  caer directo en su pantalla de confirmación de siempre, sin montar
+   *  una pantalla nueva solo para esto. */
+  readonly pendingImportPath = signal<string | null>(null);
+
   async scan(rootPath: string): Promise<SeriesDto[]> {
     return invoke<SeriesDto[]>('scan_library', { rootPath });
   }
@@ -60,7 +66,10 @@ export class LibraryService {
         const response = await fetch(cover);
         if (!response.ok) return null;
         const dataBase64 = arrayBufferToBase64(await response.arrayBuffer());
-        const cachedPath = await invoke<string>('cache_cover_from_bytes', { sourceKey: cover, dataBase64 });
+        const cachedPath = await invoke<string>('cache_cover_from_bytes', {
+          sourceKey: cover,
+          dataBase64,
+        });
         return convertFileSrc(cachedPath);
       }
       const cachedPath = await invoke<string>('cache_cover_from_path', { sourcePath: cover });
@@ -108,7 +117,7 @@ export class LibraryService {
   async pickImageFile(): Promise<string | null> {
     const result = await open({
       multiple: false,
-      filters: [{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
+      filters: [{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
     });
     return typeof result === 'string' ? result : null;
   }
@@ -122,7 +131,12 @@ export class LibraryService {
   }
 
   /** Guarda una captura de página; devuelve la ruta final en disco. */
-  async saveScreenshot(folder: string, seriesName: string, fileName: string, dataBase64: string): Promise<string> {
+  async saveScreenshot(
+    folder: string,
+    seriesName: string,
+    fileName: string,
+    dataBase64: string,
+  ): Promise<string> {
     return invoke<string>('save_screenshot', { folder, seriesName, fileName, dataBase64 });
   }
 
@@ -135,9 +149,25 @@ export class LibraryService {
   async buildPdfsFromImages(
     folder: string,
     groups: { name: string; files: string[] }[],
-    addToLibrary: boolean
+    addToLibrary: boolean,
   ): Promise<string[]> {
     return invoke<string[]>('build_pdfs_from_images', { folder, groups, addToLibrary });
+  }
+
+  /** Extrae zips/rar anidados sin límite, limpia sobrantes, opcionalmente
+   *  empaqueta carpetas de imágenes sueltas en PDF, y mueve el resultado a
+   *  `destinationRoot`. Devuelve esa misma ruta (ya es una carpeta raíz
+   *  válida para `scan`). */
+  async importDroppedPaths(
+    droppedPaths: string[],
+    destinationRoot: string,
+    packImagesAsPdf: boolean,
+  ): Promise<string> {
+    return invoke<string>('import_dropped_paths', {
+      droppedPaths,
+      destinationRoot,
+      packImagesAsPdf,
+    });
   }
 
   /** Reescanea todas las carpetas configuradas y guarda directamente,
@@ -150,10 +180,13 @@ export class LibraryService {
     const existingLibrary = this.library();
     const existingSeriesById = new Map(existingLibrary.map((s) => [s.id, s]));
     const existingTitleById = new Map<string, TitleDto>(
-      existingLibrary.flatMap((s) => s.titles.map((t) => [t.id, t] as const))
+      existingLibrary.flatMap((s) => s.titles.map((t) => [t.id, t] as const)),
     );
 
-    const bySeriesId = new Map<string, { name: string; titles: ReturnType<typeof mergeScannedTitles> }>();
+    const bySeriesId = new Map<
+      string,
+      { name: string; titles: ReturnType<typeof mergeScannedTitles> }
+    >();
     for (const root of roots) {
       const scanned = await this.scan(root);
       const merged = mergeScannedTitles(scanned, existingSeriesById, existingTitleById);
@@ -191,8 +224,8 @@ export class LibraryService {
           display_title: t.display_title,
           volume_number: t.volume_number,
           reading_direction: t.reading_direction,
-          position: index
-        }))
+          position: index,
+        })),
       });
     }
 
