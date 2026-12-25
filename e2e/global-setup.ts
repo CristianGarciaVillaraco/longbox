@@ -8,9 +8,23 @@ const CDP_VERSION_URL = 'http://localhost:9222/json/version';
 const BINARY_PATH = path.resolve(__dirname, '../src-tauri/target/debug/longbox.exe');
 const TRACE_PATH = path.resolve(__dirname, '../test-results/trace.zip');
 
-async function waitForCdp(timeoutMs = 20_000): Promise<void> {
+// En un runner de GitHub Actions recién arrancado, el primer lanzamiento
+// de la app (inicialización de WebView2, antivirus escaneando un .exe
+// recién compilado, etc.) tarda bastante más que en una máquina de
+// desarrollo ya "caliente" — 20s bastaba en local pero se quedaba corto
+// ahí (primer run real de CI: "CDP no respondió tras 20000ms").
+async function waitForCdp(child: ChildProcess, timeoutMs = 60_000): Promise<void> {
+  let exited: { code: number | null; signal: NodeJS.Signals | null } | null = null;
+  child.on('exit', (code, signal) => {
+    exited = { code, signal };
+  });
+
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (exited) {
+      const { code, signal } = exited as { code: number | null; signal: NodeJS.Signals | null };
+      throw new Error(`La app terminó antes de exponer CDP (code=${code}, signal=${signal})`);
+    }
     try {
       const res = await fetch(CDP_VERSION_URL);
       if (res.ok) return;
@@ -34,7 +48,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   });
 
   try {
-    await waitForCdp();
+    await waitForCdp(child);
   } catch (error) {
     child.kill();
     throw error;
