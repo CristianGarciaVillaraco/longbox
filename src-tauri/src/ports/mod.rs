@@ -27,6 +27,15 @@ pub trait LibraryRepository {
     /// el porcentaje leído y decidir por dónde continuar.
     fn load_library(&self) -> Result<LibraryContents, String>;
     fn load_title(&self, title_id: &str) -> Result<Option<Title>, String>;
+    /// Borra un título (y su progreso) de la biblioteca sin tocar el
+    /// archivo en disco; si era el último de su serie, borra también la
+    /// serie para que no quede un hueco vacío en el catálogo. El id queda
+    /// recordado en `load_excluded_titles` para que un futuro escaneo no
+    /// lo vuelva a traer.
+    fn delete_title(&self, title_id: &str) -> Result<(), String>;
+    /// Ids de títulos borrados explícitamente — un escaneo nunca debe
+    /// volver a proponerlos, aunque el archivo siga en una carpeta raíz.
+    fn load_excluded_titles(&self) -> Result<Vec<String>, String>;
     fn set_series_cover(&self, series_id: &str, cover: Option<String>) -> Result<(), String>;
     fn save_progress(&self, progress: &Progress) -> Result<(), String>;
     fn load_progress(&self, title_id: &str) -> Result<Option<Progress>, String>;

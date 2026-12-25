@@ -105,6 +105,14 @@
                   <svg lucideCheck></svg>
                 </span>
               }
+              <button
+                type="button"
+                class="delete-title"
+                data-tooltip="Borrar tomo"
+                (click)="deleteTitle(t)"
+              >
+                <svg lucideTrash2></svg>
+              </button>
               <!-- Vista propia del clon flotante: el clon por defecto de CDK
                  pierde el `display:flex` del selector `.titles li` (ya no es
                  descendiente de `.titles` al moverse al overlay) y el

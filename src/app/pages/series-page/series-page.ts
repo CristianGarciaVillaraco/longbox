@@ -6,12 +6,13 @@ import {
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideArrowLeft,
   LucideCheck,
   LucideChevronDown,
   LucideGripVertical,
+  LucideTrash2,
 } from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
@@ -30,6 +31,7 @@ const DIRECTION_LABELS: Record<ReadingDirection, string> = {
     LucideGripVertical,
     LucideCheck,
     LucideChevronDown,
+    LucideTrash2,
     CdkDropList,
     CdkDrag,
     CdkDragPreview,
@@ -40,6 +42,7 @@ const DIRECTION_LABELS: Record<ReadingDirection, string> = {
 export class SeriesPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly library = inject(LibraryService);
+  private readonly router = inject(Router);
 
   protected readonly resolveCoverSrc = resolveCoverSrc;
 
@@ -129,6 +132,28 @@ export class SeriesPage implements OnInit {
     this.readingDirection.set(value);
     this.directionMenuOpen.set(false);
     void this.persist();
+  }
+
+  /** El archivo en disco no se toca — solo desaparece de la biblioteca,
+   *  para siempre: aunque reescanees la carpeta que lo contiene, no
+   *  vuelve a aparecer (ver `filter_excluded` en el backend). */
+  async deleteTitle(title: TitleDto): Promise<void> {
+    const sure = confirm(
+      `¿Quitar "${title.display_title}" de la biblioteca? El archivo no se borra del disco, pero no volverá a aparecer aunque reescanees esta carpeta.`,
+    );
+    if (!sure) return;
+
+    try {
+      await this.library.deleteTitle(title.id);
+      await this.library.refresh();
+      const remaining = this.titles().filter((t) => t.id !== title.id);
+      this.titles.set(remaining);
+      if (remaining.length === 0) {
+        await this.router.navigateByUrl('/');
+      }
+    } catch (err) {
+      this.error.set(String(err));
+    }
   }
 
   drop(event: CdkDragDrop<TitleDto[]>): void {

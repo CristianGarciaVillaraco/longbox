@@ -322,6 +322,27 @@
   height: 15px;
 }
 
+.delete-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.delete-title svg {
+  width: 16px;
+  height: 16px;
+}
+
+.delete-title:hover {
+  color: var(--danger);
+  background: transparent;
+}
+
 /* Vista propia del clon flotante vía `*cdkDragPreview`: el clon por
    defecto de CDK (el <li> entero) deja de ser descendiente de `.titles`
    al moverse al overlay, así que pierde el `display:flex` de

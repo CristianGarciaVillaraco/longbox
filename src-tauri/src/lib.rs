@@ -18,6 +18,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -33,6 +34,7 @@ pub fn run() {
             commands::save_library,
             commands::load_library,
             commands::get_title,
+            commands::delete_title,
             commands::list_pages,
             commands::read_page,
             commands::save_progress,

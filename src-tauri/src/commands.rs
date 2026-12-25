@@ -177,12 +177,35 @@ fn library_to_series_dtos(pairs: LibraryContents) -> Vec<SeriesDto> {
         .collect()
 }
 
+/// Quita del resultado del escaneo cualquier título borrado explícitamente
+/// antes (ver `delete_title`) — sin esto, un escaneo de una carpeta que
+/// todavía contiene el archivo lo volvería a proponer.
+fn filter_excluded(
+    found: Vec<(Series, Vec<Title>)>,
+    excluded: &std::collections::HashSet<String>,
+) -> Vec<(Series, Vec<Title>)> {
+    found
+        .into_iter()
+        .map(|(series, titles)| {
+            let titles: Vec<Title> = titles
+                .into_iter()
+                .filter(|t| !excluded.contains(&t.id))
+                .collect();
+            (series, titles)
+        })
+        .filter(|(_, titles)| !titles.is_empty())
+        .collect()
+}
+
 /// Escanea una carpeta raíz y propone una agrupación en series — no
 /// persiste nada; eso solo ocurre si el usuario confirma con `save_library`.
 #[tauri::command]
-pub fn scan_library(root_path: String) -> Result<Vec<SeriesDto>, String> {
+pub fn scan_library(app: AppHandle, root_path: String) -> Result<Vec<SeriesDto>, String> {
     let found = FsScanner.scan(&root_path)?;
-    Ok(pairs_to_series_dtos(found))
+    let repo = SqliteRepo::new(db_path(&app)?);
+    let excluded: std::collections::HashSet<String> =
+        repo.load_excluded_titles()?.into_iter().collect();
+    Ok(pairs_to_series_dtos(filter_excluded(found, &excluded)))
 }
 
 /// Persiste en SQLite local la organización ya confirmada/corregida por
@@ -209,6 +232,16 @@ pub fn load_library(app: AppHandle) -> Result<Vec<SeriesDto>, String> {
 pub fn get_title(app: AppHandle, title_id: String) -> Result<Option<TitleDto>, String> {
     let repo = SqliteRepo::new(db_path(&app)?);
     Ok(repo.load_title(&title_id)?.as_ref().map(TitleDto::from))
+}
+
+/// Quita un tomo de la biblioteca (fila + progreso, y la serie si queda
+/// vacía) sin tocar su archivo en disco. Queda recordado como excluido
+/// (ver `filter_excluded`) para que un futuro escaneo de esa carpeta no lo
+/// vuelva a proponer.
+#[tauri::command]
+pub fn delete_title(app: AppHandle, title_id: String) -> Result<(), String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    repo.delete_title(&title_id)
 }
 
 #[tauri::command]
@@ -507,5 +540,61 @@ mod cover_cache_tests {
         let cached = image::open(&cache_path).unwrap();
         assert_eq!(cached.width(), 100);
         assert_eq!(cached.height(), 140);
+    }
+}
+
+#[cfg(test)]
+mod filter_excluded_tests {
+    use super::*;
+
+    fn sample_title(id: &str) -> Title {
+        Title {
+            id: id.to_string(),
+            series_id: "serie-1".to_string(),
+            file_path: id.to_string(),
+            file_format: FileFormat::Pdf,
+            original_filename: "tomo.pdf".to_string(),
+            display_title: "tomo".to_string(),
+            volume_number: None,
+            reading_direction: ReadingDirection::LeftToRight,
+            position: 0,
+        }
+    }
+
+    #[test]
+    fn drops_only_the_excluded_titles() {
+        let series = Series {
+            id: "serie-1".to_string(),
+            name: "serie".to_string(),
+            display_order: 0,
+            cover: None,
+        };
+        let found = vec![(
+            series,
+            vec![sample_title("tomo1.pdf"), sample_title("tomo2.pdf")],
+        )];
+        let excluded = std::collections::HashSet::from(["tomo1.pdf".to_string()]);
+
+        let result = filter_excluded(found, &excluded);
+
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].1.len(), 1);
+        assert_eq!(result[0].1[0].id, "tomo2.pdf");
+    }
+
+    #[test]
+    fn drops_the_whole_series_when_all_its_titles_are_excluded() {
+        let series = Series {
+            id: "serie-1".to_string(),
+            name: "serie".to_string(),
+            display_order: 0,
+            cover: None,
+        };
+        let found = vec![(series, vec![sample_title("tomo1.pdf")])];
+        let excluded = std::collections::HashSet::from(["tomo1.pdf".to_string()]);
+
+        let result = filter_excluded(found, &excluded);
+
+        assert!(result.is_empty());
     }
 }

@@ -43,6 +43,9 @@ impl SqliteRepo {
             CREATE TABLE IF NOT EXISTS library_roots (
                 path TEXT PRIMARY KEY,
                 display_order INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS excluded_titles (
+                id TEXT PRIMARY KEY
             );",
         )?;
         Ok(conn)
@@ -226,6 +229,50 @@ impl LibraryRepository for SqliteRepo {
             .map_err(|e| e.to_string())
     }
 
+    fn delete_title(&self, title_id: &str) -> Result<(), String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        let series_id: Option<String> = conn
+            .query_row(
+                "SELECT series_id FROM titles WHERE id = ?1",
+                params![title_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+
+        conn.execute(
+            "DELETE FROM progress WHERE title_id = ?1",
+            params![title_id],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM titles WHERE id = ?1", params![title_id])
+            .map_err(|e| e.to_string())?;
+        // El archivo en disco no se toca — pero si sigue dentro de una
+        // carpeta raíz configurada, un futuro escaneo lo encontraría de
+        // nuevo. Se recuerda su id (= file_path) para que el escaneo lo
+        // salte siempre a partir de ahora.
+        conn.execute(
+            "INSERT OR IGNORE INTO excluded_titles (id) VALUES (?1)",
+            params![title_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+        if let Some(series_id) = series_id {
+            let remaining: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM titles WHERE series_id = ?1",
+                    params![series_id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if remaining == 0 {
+                conn.execute("DELETE FROM series WHERE id = ?1", params![series_id])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+
     fn set_series_cover(&self, series_id: &str, cover: Option<String>) -> Result<(), String> {
         let conn = self.connect().map_err(|e| e.to_string())?;
         conn.execute(
@@ -296,6 +343,18 @@ impl LibraryRepository for SqliteRepo {
         conn.execute("DELETE FROM library_roots WHERE path = ?1", params![path])
             .map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    fn load_excluded_titles(&self) -> Result<Vec<String>, String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT id FROM excluded_titles")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -509,6 +568,59 @@ mod tests {
         assert_eq!(
             repo.load_roots().unwrap(),
             vec![r"C:\library\manga".to_string()]
+        );
+    }
+
+    #[test]
+    fn deletes_a_title_and_its_progress_but_keeps_the_series_with_the_remaining_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let (series, mut titles) = sample_series_and_titles();
+        titles.push(Title {
+            id: "titulo-2".into(),
+            series_id: "serie-1".into(),
+            file_path: "C:/comics/tomo2.pdf".into(),
+            file_format: FileFormat::Pdf,
+            original_filename: "tomo2.pdf".into(),
+            display_title: "tomo2".into(),
+            volume_number: Some(2),
+            reading_direction: ReadingDirection::RightToLeft,
+            position: 1,
+        });
+        repo.save_series(&series, &titles).unwrap();
+        repo.save_progress(&Progress {
+            title_id: "titulo-1".into(),
+            current_page: 3,
+            total_pages: 10,
+            updated_at: String::new(),
+        })
+        .unwrap();
+
+        repo.delete_title("titulo-1").unwrap();
+
+        assert!(repo.load_title("titulo-1").unwrap().is_none());
+        assert!(repo.load_progress("titulo-1").unwrap().is_none());
+        assert!(repo.load_title("titulo-2").unwrap().is_some());
+        assert_eq!(repo.load_series().unwrap().len(), 1);
+        assert_eq!(
+            repo.load_excluded_titles().unwrap(),
+            vec!["titulo-1".to_string()]
+        );
+    }
+
+    #[test]
+    fn deletes_the_series_too_when_its_last_title_is_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let (series, titles) = sample_series_and_titles();
+        repo.save_series(&series, &titles).unwrap();
+
+        repo.delete_title("titulo-1").unwrap();
+
+        assert!(repo.load_title("titulo-1").unwrap().is_none());
+        assert!(
+            repo.load_series().unwrap().is_empty(),
+            "la serie sin tomos no debía quedar huérfana en el catálogo"
         );
     }
 }

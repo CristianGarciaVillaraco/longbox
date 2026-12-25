@@ -107,6 +107,12 @@ export class LibraryService {
     await invoke('remove_root', { path });
   }
 
+  /** Borra el tomo de verdad (fila + progreso + archivo en disco, y la
+   *  serie si se queda vacía) — no un simple "olvidar" reversible. */
+  async deleteTitle(titleId: string): Promise<void> {
+    await invoke('delete_title', { titleId });
+  }
+
   /** Abre el selector nativo de carpetas; null si el usuario cancela. */
   async pickFolder(): Promise<string | null> {
     const result = await open({ directory: true, multiple: false });
