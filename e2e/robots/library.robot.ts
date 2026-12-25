@@ -44,6 +44,26 @@ export class LibraryRobot {
     await this.page.locator('.root-scan', { hasText: path }).click();
   }
 
+  rootRow(path: string) {
+    return this.page.locator('.root-row', { hasText: path });
+  }
+
+  async removeRoot(path: string): Promise<void> {
+    await this.rootRow(path).locator('.root-remove').click();
+  }
+
+  /** El header de `/import`/`/pdf-creator` vuelve a Ajustes (no a
+   *  Biblioteca) — para probar la navegación sin guardar nada. */
+  async backToSettingsFromSubpage(): Promise<void> {
+    await this.page.getByRole('link', { name: 'Ajustes' }).click();
+    await this.page.locator('.roots').waitFor();
+  }
+
+  async gotoPdfCreatorFromSettings(): Promise<void> {
+    await this.page.locator('.tool-link').click();
+    await this.page.locator('.pdf-creator-page').waitFor();
+  }
+
   async gotoLibrary(): Promise<void> {
     await this.page.getByRole('link', { name: 'Volver' }).click();
     // No `.catalog`: con la biblioteca vacía es una rejilla CSS sin hijos,
@@ -61,6 +81,15 @@ export class LibraryRobot {
 
   titleRows() {
     return this.page.locator('.group li');
+  }
+
+  /** Valores de "título mostrado" en el orden en que se renderizan (el
+   *  mismo orden, por `position`, que verá la biblioteca) — para probar
+   *  que el orden natural de tomos no se trata como texto plano. */
+  async displayTitleValues(): Promise<string[]> {
+    return this.page
+      .locator('.group .display-title')
+      .evaluateAll((inputs) => inputs.map((el) => (el as HTMLInputElement).value));
   }
 
   seriesHeadingsOnLibraryPage() {
@@ -97,6 +126,16 @@ export class LibraryRobot {
 
   importFormatModal() {
     return this.page.locator('.import-modal', { hasText: 'imágenes sueltas' });
+  }
+
+  /** Con más de una carpeta raíz configurada, el import pregunta antes en
+   *  cuál — como los flows comparten base de datos (y por tanto raíces)
+   *  dentro de la misma tanda de e2e, este paso puede o no aparecer. */
+  async chooseImportRootIfAsked(path: string): Promise<void> {
+    const modal = this.page.locator('.import-modal', { hasText: 'carpeta la añadimos' });
+    if (await modal.isVisible().catch(() => false)) {
+      await this.page.getByRole('button', { name: path, exact: true }).click();
+    }
   }
 
   async clickPackAsPdf(): Promise<void> {
