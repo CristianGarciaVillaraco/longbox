@@ -2,9 +2,9 @@ use crate::domain::series::Series;
 use crate::domain::title::{FileFormat, ReadingDirection, Title};
 use crate::ports::LibraryScanner;
 use std::collections::BTreeMap;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 pub struct FsScanner;
@@ -51,6 +51,36 @@ fn extract_leading_number(stem: &str) -> Option<u32> {
     }
 }
 
+/// Sube desde la carpeta inmediata de un archivo mientras cada nivel sea
+/// un simple "contenedor de paso" (un único elemento dentro, sin más
+/// hermanos) — cubre el patrón real "Serie/Tomo 01/Tomo 01.pdf" (una
+/// subcarpeta por tomo), que si no se trataría como una serie nueva por
+/// cada tomo. Nunca sube más allá de un hijo directo de `root`: eso
+/// evita que una serie con un único tomo (sin hermanos a su propio
+/// nivel) termine agrupada bajo la raíz entera del escaneo.
+fn series_grouping_folder(file_parent: &Path, root: &Path) -> PathBuf {
+    let mut current = file_parent.to_path_buf();
+    loop {
+        if current == root {
+            return current;
+        }
+        let Some(parent) = current.parent() else {
+            return current;
+        };
+        if parent == root {
+            return current;
+        }
+        let Ok(mut entries) = fs::read_dir(&current) else {
+            return current;
+        };
+        let is_single_entry = entries.next().is_some() && entries.next().is_none();
+        if !is_single_entry {
+            return current;
+        }
+        current = parent.to_path_buf();
+    }
+}
+
 fn has_candidate_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
@@ -88,7 +118,9 @@ impl LibraryScanner for FsScanner {
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_else(|| original_filename.clone());
             let volume_number = extract_leading_number(&stem);
-            let series_key = parent.to_string_lossy().to_string();
+            let series_key = series_grouping_folder(parent, root)
+                .to_string_lossy()
+                .to_string();
 
             let title = Title {
                 id: path.to_string_lossy().to_string(),
@@ -189,6 +221,54 @@ mod tests {
         assert_eq!(titles[1].volume_number, Some(10));
         assert_eq!(titles[2].volume_number, Some(37));
         assert_eq!(titles[2].file_format, FileFormat::Rar);
+    }
+
+    /// Patrón real de biblioteca: una subcarpeta por tomo dentro de la
+    /// carpeta de la serie (ej. descargas donde cada volumen trae su
+    /// propia carpeta). Sin el colapso de `series_grouping_folder`, esto
+    /// agrupaba cada tomo como una serie nueva por su cuenta.
+    #[test]
+    fn groups_a_per_tomo_subfolder_layout_under_the_shared_series_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let series_dir = dir.path().join("Vagabond");
+        write_file(
+            &series_dir.join("Tomo 1").join("Tomo 1.pdf"),
+            b"%PDF-1.4 fake",
+        );
+        write_file(
+            &series_dir.join("Tomo 2").join("Tomo 2.pdf"),
+            b"%PDF-1.4 fake",
+        );
+
+        let scanner = FsScanner;
+        let result = scanner.scan(dir.path().to_str().unwrap()).unwrap();
+
+        assert_eq!(
+            result.len(),
+            1,
+            "debía agruparse en una única serie, no una por tomo"
+        );
+        assert_eq!(result[0].0.name, "Vagabond");
+        assert_eq!(result[0].1.len(), 2);
+    }
+
+    /// Caso límite del fix anterior: una serie con un único tomo, también
+    /// metido en su propia subcarpeta. Subir demasiado (hasta la raíz del
+    /// escaneo) la mezclaría con todo lo demás de la biblioteca.
+    #[test]
+    fn keeps_a_single_tomo_series_named_after_its_own_folder_not_the_scan_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let series_dir = dir.path().join("Oyasumi Punpun");
+        write_file(
+            &series_dir.join("Tomo 1").join("Tomo 1.pdf"),
+            b"%PDF-1.4 fake",
+        );
+
+        let scanner = FsScanner;
+        let result = scanner.scan(dir.path().to_str().unwrap()).unwrap();
+
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].0.name, "Oyasumi Punpun");
     }
 
     #[test]

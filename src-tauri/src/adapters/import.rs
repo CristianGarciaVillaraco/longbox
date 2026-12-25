@@ -1,9 +1,10 @@
-// Importación por arrastrar y soltar: extrae zips/rar anidados sin límite
-// de profundidad, limpia sobrantes, opcionalmente empaqueta carpetas de
-// imágenes sueltas en PDF (reutilizando `ImagePdfBuilder`), y mueve el
-// resultado final a la carpeta raíz elegida. Sin puerto/adaptador propio
-// (como `save_screenshot`/`get_setting`): es una operación concreta, no un
-// punto de extensión del dominio.
+// Importación por arrastrar y soltar: copia lo soltado a la carpeta raíz
+// elegida (lo original nunca se toca), extrae zips/rar anidados sin límite
+// de profundidad dentro de esa copia, limpia sobrantes, y opcionalmente
+// empaqueta carpetas de imágenes sueltas en PDF (reutilizando
+// `ImagePdfBuilder`). Sin puerto/adaptador propio (como
+// `save_screenshot`/`get_setting`): es una operación concreta, no un punto
+// de extensión del dominio.
 use crate::adapters::pdf_builder::ImagePdfBuilder;
 use crate::ports::PdfBuilder;
 use std::fs;
@@ -96,6 +97,49 @@ fn extract_into_sibling_folder(archive_path: &Path, kind: ArchiveKind) -> Result
     Ok(dest)
 }
 
+/// `extract_into_sibling_folder` siempre crea una carpeta nueva con el
+/// nombre del zip — necesario cuando el zip venía suelto como lo soltó el
+/// usuario (ahí esa carpeta nueva ES la serie), pero redundante cuando el
+/// zip ya vivía dentro de una carpeta con sentido propio (ej. "Tomo
+/// 03/Tomo 03.zip"): sin colapsar, el escaneo agrupaba por esa carpeta
+/// *interior* ("Tomo 03") en vez de por la carpeta que de verdad importa.
+/// Sube el contenido extraído un nivel (a la carpeta donde vivía el zip)
+/// y borra la carpeta ahora vacía — solo si no choca ningún nombre con lo
+/// que ya hubiera ahí, para no sobrescribir nada a ciegas.
+fn collapse_if_redundant(extracted_dir: &Path) -> Result<(), String> {
+    let Some(parent) = extracted_dir.parent() else {
+        return Ok(());
+    };
+    let entries: Vec<PathBuf> = fs::read_dir(extracted_dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .collect();
+
+    // Solo cuando el zip traía UN único elemento dentro: con varios (ej.
+    // varias páginas sueltas) colapsar las mezclaría directamente con lo
+    // que ya hubiera en el padre, incluido el resto de tomos de la serie.
+    let [only_entry] = entries.as_slice() else {
+        return Ok(());
+    };
+    // Una única imagen suelta necesita seguir dentro de su propia carpeta
+    // para que `package_loose_image_folders` la reconozca y la empaquete
+    // — colapsarla la dejaría suelta junto a otros tomos, sin empaquetar.
+    if only_entry.is_file() && is_image(only_entry) {
+        return Ok(());
+    }
+    let Some(name) = only_entry.file_name() else {
+        return Ok(());
+    };
+    if parent.join(name).exists() {
+        return Ok(()); // choque de nombre: se deja la carpeta tal cual.
+    }
+
+    fs::rename(only_entry, parent.join(name)).map_err(|e| e.to_string())?;
+    fs::remove_dir(extracted_dir).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Repite hasta que no quede ningún `.zip`/`.rar` suelto — cubre zip dentro
 /// de zip dentro de carpeta, sin límite de profundidad fijo.
 fn extract_nested_archives(root: &Path) -> Result<(), String> {
@@ -115,7 +159,8 @@ fn extract_nested_archives(root: &Path) -> Result<(), String> {
             return Ok(());
         }
         for (path, kind) in archive_paths {
-            extract_into_sibling_folder(&path, kind)?;
+            let extracted = extract_into_sibling_folder(&path, kind)?;
+            collapse_if_redundant(&extracted)?;
         }
     }
 }
@@ -175,9 +220,22 @@ fn package_loose_image_folders(root: &Path) -> Result<(), String> {
             .to_string();
         let pdf_path = ImagePdfBuilder.build_pdf(dir_str, &group_name, &images)?;
 
-        let final_path = dir.with_extension("pdf");
-        fs::rename(&pdf_path, &final_path).map_err(|e| e.to_string())?;
-        fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+        if dir.as_path() == root {
+            // La carpeta "hoja" es la propia carpeta soltada por el
+            // usuario (ej. imágenes sueltas directamente dentro, sin
+            // subcarpetas) — no hay ningún nivel por encima donde subir
+            // el PDF sin perder su nombre como serie, así que se queda
+            // dentro; solo se borran las imágenes originales, no la
+            // carpeta entera (`build_pdf` ya lo dejó en `pdf_path`,
+            // justo donde tiene que quedarse).
+            for image in &images {
+                fs::remove_file(dir.join(image)).map_err(|e| e.to_string())?;
+            }
+        } else {
+            let final_path = dir.with_extension("pdf");
+            fs::rename(&pdf_path, &final_path).map_err(|e| e.to_string())?;
+            fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }
@@ -197,26 +255,12 @@ fn copy_recursive(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// `fs::rename` falla entre discos distintos en Windows (típico: descargas
-/// en C:, biblioteca en D:) — si falla, copia y borra el origen en vez de
-/// dar un error.
-fn move_path(from: &Path, to: &Path) -> Result<(), String> {
-    if fs::rename(from, to).is_ok() {
-        return Ok(());
-    }
-    if from.is_dir() {
-        copy_recursive(from, to)?;
-        fs::remove_dir_all(from).map_err(|e| e.to_string())?;
-    } else {
-        fs::copy(from, to).map_err(|e| e.to_string())?;
-        fs::remove_file(from).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-/// Procesa cada ruta soltada (archivo o carpeta) y la deja dentro de
-/// `destination_root`. Devuelve `destination_root` tal cual, para que el
-/// frontend lo escanee igual que cualquier otra carpeta raíz.
+/// Procesa cada ruta soltada (archivo o carpeta) y deja el resultado dentro
+/// de `destination_root`. Lo soltado por el usuario nunca se toca: siempre
+/// se copia primero, y toda la extracción/limpieza/empaquetado ocurre sobre
+/// esa copia — el zip o la carpeta originales quedan intactos donde
+/// estaban. Devuelve `destination_root` tal cual, para que el frontend lo
+/// escanee igual que cualquier otra carpeta raíz.
 pub fn import_dropped_paths(
     dropped_paths: &[String],
     destination_root: &str,
@@ -227,19 +271,19 @@ pub fn import_dropped_paths(
 
     for dropped in dropped_paths {
         let source = Path::new(dropped);
+        let name = source.file_name().ok_or("nombre no válido")?;
+        let target = dest_root.join(name);
 
         let working_dir = if source.is_dir() {
-            source.to_path_buf()
+            copy_recursive(source, &target)?;
+            target
         } else {
-            match sniff_archive_kind(source)? {
-                ArchiveKind::NotAnArchive => {
-                    // Un único archivo final (pdf/cbz/cbr) suelto: se mueve
-                    // directo, sin carpeta intermedia.
-                    let name = source.file_name().ok_or("nombre de archivo no válido")?;
-                    move_path(source, &dest_root.join(name))?;
-                    continue;
-                }
-                kind => extract_into_sibling_folder(source, kind)?,
+            fs::copy(source, &target).map_err(|e| e.to_string())?;
+            match sniff_archive_kind(&target)? {
+                // Ya es un archivo final (pdf/cbz/cbr) suelto: la copia ya
+                // está en su sitio, nada más que hacer.
+                ArchiveKind::NotAnArchive => continue,
+                kind => extract_into_sibling_folder(&target, kind)?,
             }
         };
 
@@ -248,11 +292,6 @@ pub fn import_dropped_paths(
         if pack_images_as_pdf {
             package_loose_image_folders(&working_dir)?;
         }
-
-        let name = working_dir
-            .file_name()
-            .ok_or("nombre de carpeta no válido")?;
-        move_path(&working_dir, &dest_root.join(name))?;
     }
 
     Ok(destination_root.to_string())
@@ -261,6 +300,8 @@ pub fn import_dropped_paths(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::fs_scanner::FsScanner;
+    use crate::ports::LibraryScanner;
     use std::io::Write;
 
     fn write_fake_jpeg(path: &Path, width: u32, height: u32) {
@@ -324,10 +365,11 @@ mod tests {
             "el .nfo sobrante debía borrarse"
         );
 
-        // El zip exterior se extrajo en "Tomo 2 - exterior/", que a su vez
-        // contenía "Tomo 2.zip" — tras extraer ese anidado y empaquetar las
-        // imágenes sueltas, debe quedar "Tomo 2 - exterior/Tomo 2.pdf".
-        let nested_pdf = final_dir.join("Tomo 2 - exterior").join("Tomo 2.pdf");
+        // El zip exterior ("Tomo 2 - exterior.zip") solo envolvía un único
+        // elemento (el zip interior "Tomo 2.zip"), así que esa carpeta
+        // intermedia se colapsa (ver `collapse_if_redundant`): el PDF final
+        // queda directo en la serie, no anidado en "Tomo 2 - exterior/".
+        let nested_pdf = final_dir.join("Tomo 2.pdf");
         assert!(
             nested_pdf.exists(),
             "el pdf del zip anidado no se generó donde se esperaba"
@@ -342,6 +384,14 @@ mod tests {
             .filter(|e| ext_matches(e.path(), &["zip", "rar"]))
             .count();
         assert_eq!(leftover_archives, 0);
+
+        // Lo soltado por el usuario no se toca: la carpeta original sigue
+        // intacta con el zip anidado tal cual estaba.
+        assert!(
+            outer_zip_path.exists(),
+            "el zip original no debía tocarse, solo su copia"
+        );
+        assert!(dropped.join("Tomo 1.pdf").exists());
     }
 
     #[test]
@@ -361,6 +411,10 @@ mod tests {
 
         assert!(destination.join("Serie suelta").join("p1.jpg").exists());
         assert!(!destination.join("Serie suelta").join("p1.pdf").exists());
+        assert!(
+            dropped.join("p1.jpg").exists(),
+            "el original no debía tocarse"
+        );
     }
 
     #[test]
@@ -379,7 +433,7 @@ mod tests {
 
         assert_eq!(result, destination.to_str().unwrap());
         assert!(destination.join("Tomo suelto").join("Tomo 1.pdf").exists());
-        assert!(!zip_path.exists(), "el zip original debía desaparecer");
+        assert!(zip_path.exists(), "el zip original no debía tocarse");
     }
 
     #[test]
@@ -397,7 +451,7 @@ mod tests {
         .unwrap();
 
         assert!(destination.join("Tomo ya listo.pdf").exists());
-        assert!(!pdf_path.exists(), "el original debía moverse, no copiarse");
+        assert!(pdf_path.exists(), "el original debía copiarse, no moverse");
     }
 
     #[test]
@@ -448,6 +502,7 @@ mod tests {
             .filter(|e| ext_matches(e.path(), &["zip", "rar"]))
             .count();
         assert_eq!(leftover_archives, 0);
+        assert!(outer_zip.exists(), "el zip original no debía tocarse");
     }
 
     #[test]
@@ -475,6 +530,108 @@ mod tests {
 
         assert!(destination.join("Serie uno").join("Tomo 1.pdf").exists());
         assert!(destination.join("Serie dos").join("Tomo 1.pdf").exists());
+        assert!(
+            dropped_one.join("Tomo 1.pdf").exists(),
+            "el original no debía tocarse"
+        );
+        assert!(
+            dropped_two.join("Tomo 1.pdf").exists(),
+            "el original no debía tocarse"
+        );
+    }
+
+    /// Caso real reportado: "Serie/Tomo N/Tomo N.zip" (una subcarpeta por
+    /// tomo, cada una con su propio zip) debía caer como UNA serie con
+    /// varios tomos, no como una serie nueva por cada subcarpeta. Prueba
+    /// el import y el escaneo posterior juntos, tal como los encadena la
+    /// app de verdad.
+    #[test]
+    fn imported_per_tomo_subfolders_with_zips_scan_as_one_series() {
+        let staging = tempfile::tempdir().unwrap();
+        let dropped = staging.path().join("Vagabond");
+        for n in 1..=3 {
+            let tomo_dir = dropped.join(format!("Tomo {n}"));
+            fs::create_dir_all(&tomo_dir).unwrap();
+            write_zip(
+                &tomo_dir.join(format!("Tomo {n}.zip")),
+                &[(&format!("Tomo {n}.pdf"), b"%PDF-1.4 fake")],
+            );
+        }
+
+        let destination = staging.path().join("destino");
+        import_dropped_paths(
+            &[dropped.to_str().unwrap().to_string()],
+            destination.to_str().unwrap(),
+            true,
+        )
+        .unwrap();
+
+        let result = FsScanner.scan(destination.to_str().unwrap()).unwrap();
+
+        assert_eq!(
+            result.len(),
+            1,
+            "debía agruparse en una única serie, no una por tomo"
+        );
+        assert_eq!(result[0].0.name, "Vagabond");
+        assert_eq!(result[0].1.len(), 3);
+    }
+
+    /// Caso límite del mismo bug: una serie con un único tomo metido en su
+    /// propia subcarpeta con zip — debía quedar como "Oyasumi Punpun", no
+    /// agrupada bajo la carpeta interior creada por la extracción.
+    #[test]
+    fn imported_single_tomo_in_its_own_subfolder_scans_with_the_right_series_name() {
+        let staging = tempfile::tempdir().unwrap();
+        let dropped = staging.path().join("Oyasumi Punpun");
+        let tomo_dir = dropped.join("Tomo 1");
+        fs::create_dir_all(&tomo_dir).unwrap();
+        write_zip(
+            &tomo_dir.join("Tomo 1.zip"),
+            &[("Tomo 1.pdf", b"%PDF-1.4 fake")],
+        );
+
+        let destination = staging.path().join("destino");
+        import_dropped_paths(
+            &[dropped.to_str().unwrap().to_string()],
+            destination.to_str().unwrap(),
+            true,
+        )
+        .unwrap();
+
+        let result = FsScanner.scan(destination.to_str().unwrap()).unwrap();
+
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].0.name, "Oyasumi Punpun");
+        assert_eq!(result[0].1.len(), 1);
+    }
+
+    /// Otro borde del mismo bug: una carpeta de imágenes sueltas soltada
+    /// directamente (sin subcarpetas) se empaquetaba como un PDF sibling
+    /// de ella misma — es decir, un nivel por encima, perdiendo su propio
+    /// nombre como serie (quedaba agrupada bajo el nombre de la carpeta
+    /// de destino entera). El PDF debe quedarse dentro, no subir un nivel.
+    #[test]
+    fn packages_a_flat_dropped_image_folder_keeping_its_own_name_as_series() {
+        let staging = tempfile::tempdir().unwrap();
+        let dropped = staging.path().join("Kingdom - sin empaquetar");
+        fs::create_dir_all(&dropped).unwrap();
+        write_fake_jpeg(&dropped.join("p1.jpg"), 10, 10);
+        write_fake_jpeg(&dropped.join("p2.jpg"), 10, 10);
+
+        let destination = staging.path().join("destino");
+        import_dropped_paths(
+            &[dropped.to_str().unwrap().to_string()],
+            destination.to_str().unwrap(),
+            true,
+        )
+        .unwrap();
+
+        let result = FsScanner.scan(destination.to_str().unwrap()).unwrap();
+
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].0.name, "Kingdom - sin empaquetar");
+        assert_eq!(result[0].1.len(), 1);
     }
 
     fn png_bytes() -> Vec<u8> {
@@ -487,5 +644,145 @@ mod tests {
             )
             .unwrap();
         buf
+    }
+
+    /// Lo que trae el tomo al final de la cadena de carpetas/zip.
+    enum Leaf {
+        /// Ya es un formato final (no se toca): la extensión decide si
+        /// el escáner lo reconoce como PDF o como zip (`.cbz`).
+        FinalFile(&'static str),
+        /// Imágenes sueltas (2, de ese formato) que hay que empaquetar.
+        Images(&'static str),
+    }
+
+    /// Construye `series_dir/<contenedores de paso>.../tomo` con `depth`
+    /// niveles de carpeta "de paso" antes del zip (0 = sin zip, el tomo
+    /// vive suelto directo en `series_dir`).
+    fn place_leaf(series_dir: &Path, depth: u8, leaf: &Leaf) {
+        let tomo_dir = (0..depth).fold(series_dir.to_path_buf(), |acc, i| {
+            acc.join(format!("nivel-{i}"))
+        });
+        fs::create_dir_all(&tomo_dir).unwrap();
+
+        match leaf {
+            Leaf::FinalFile(ext) => {
+                // Un `.cbz` lo reconoce el escáner por los magic bytes de
+                // zip de verdad (no por la extensión) — un PNG ahí
+                // dentro haría que `sniff_format` lo ignorase entero.
+                let bytes: Vec<u8> = if *ext == "pdf" {
+                    b"%PDF-1.4 fake".to_vec()
+                } else {
+                    let mut buf = Vec::new();
+                    {
+                        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+                        writer
+                            .start_file("page1.jpg", zip::write::SimpleFileOptions::default())
+                            .unwrap();
+                        writer.write_all(&png_bytes()).unwrap();
+                        writer.finish().unwrap();
+                    }
+                    buf
+                };
+                let final_path = tomo_dir.join(format!("Tomo 1.{ext}"));
+                if depth == 0 {
+                    fs::write(&final_path, &bytes).unwrap();
+                } else {
+                    // El fichero final va DENTRO de un zip con ese mismo
+                    // nombre — así se prueba que extraerlo no introduce
+                    // una carpeta de más (`collapse_if_redundant`).
+                    write_zip(
+                        &tomo_dir.join("Tomo 1.zip"),
+                        &[(&format!("Tomo 1.{ext}"), &bytes)],
+                    );
+                }
+            }
+            Leaf::Images(ext) => {
+                if depth == 0 {
+                    write_fake_jpeg(&tomo_dir.join(format!("p1.{ext}")), 10, 10);
+                    write_fake_jpeg(&tomo_dir.join(format!("p2.{ext}")), 10, 10);
+                } else {
+                    let staging = tempfile::tempdir().unwrap();
+                    write_fake_jpeg(&staging.path().join(format!("p1.{ext}")), 10, 10);
+                    write_fake_jpeg(&staging.path().join(format!("p2.{ext}")), 10, 10);
+                    write_zip(
+                        &tomo_dir.join("Tomo 1.zip"),
+                        &[
+                            (
+                                &format!("p1.{ext}"),
+                                &fs::read(staging.path().join(format!("p1.{ext}"))).unwrap(),
+                            ),
+                            (
+                                &format!("p2.{ext}"),
+                                &fs::read(staging.path().join(format!("p2.{ext}"))).unwrap(),
+                            ),
+                        ],
+                    );
+                }
+            }
+        }
+    }
+
+    /// Matriz combinatoria: profundidad de carpetas de paso antes del
+    /// zip (0, 1 y 2 niveles) × formato final del tomo (pdf, cbz, y
+    /// fotos sueltas en cada tipo soportado). Para cada combinación,
+    /// debe caer como UNA serie (el nombre de la carpeta soltada), con
+    /// un único tomo dentro, sin zips sobrantes.
+    #[test]
+    fn scans_correctly_across_nesting_depths_and_leaf_formats() {
+        let leaves = [
+            Leaf::FinalFile("pdf"),
+            Leaf::FinalFile("cbz"),
+            Leaf::Images("jpg"),
+            Leaf::Images("png"),
+            Leaf::Images("gif"),
+            Leaf::Images("webp"),
+            Leaf::Images("bmp"),
+        ];
+
+        for depth in 0..=2u8 {
+            for leaf in &leaves {
+                let staging = tempfile::tempdir().unwrap();
+                let dropped = staging.path().join("Mi Serie");
+                place_leaf(&dropped, depth, leaf);
+
+                let destination = staging.path().join("destino");
+                import_dropped_paths(
+                    &[dropped.to_str().unwrap().to_string()],
+                    destination.to_str().unwrap(),
+                    true,
+                )
+                .unwrap_or_else(|e| panic!("depth={depth}: import falló: {e}"));
+
+                let result = FsScanner
+                    .scan(destination.to_str().unwrap())
+                    .unwrap_or_else(|e| panic!("depth={depth}: escaneo falló: {e}"));
+
+                assert_eq!(
+                    result.len(),
+                    1,
+                    "depth={depth}: debía caer como una única serie"
+                );
+                assert_eq!(
+                    result[0].0.name, "Mi Serie",
+                    "depth={depth}: la serie debía llamarse como la carpeta soltada"
+                );
+                assert_eq!(
+                    result[0].1.len(),
+                    1,
+                    "depth={depth}: debía haber exactamente un tomo"
+                );
+
+                let leftover_archives = WalkDir::new(&destination)
+                    .into_iter()
+                    .filter_map(|e| e.ok())
+                    .filter(|e| e.file_type().is_file())
+                    .filter(|e| ext_matches(e.path(), &["zip", "rar"]))
+                    .count();
+                assert_eq!(
+                    leftover_archives, 0,
+                    "depth={depth}: no debía quedar ningún zip/rar suelto"
+                );
+            }
+        }
     }
 }
