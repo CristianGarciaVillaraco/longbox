@@ -63,6 +63,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      - name: Comprobar/instalar el runtime de WebView2
+        shell: pwsh
+        run: |
+          $reg = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
+          if ($reg) {
+            Write-Host "WebView2 Runtime ya instalado: $($reg.pv)"
+          } else {
+            Write-Host "WebView2 Runtime no detectado, instalando el Evergreen Bootstrapper oficial..."
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile MicrosoftEdgeWebview2Setup.exe
+            Start-Process -FilePath .\MicrosoftEdgeWebview2Setup.exe -ArgumentList '/silent','/install' -Wait
+          }
       - run: npm ci
       - run: npm run build
       - name: Build de debug standalone (con assets empaquetados)

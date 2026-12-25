@@ -19,7 +19,12 @@ pub fn run() {
         unsafe {
             std::env::set_var(
                 "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                "--remote-debugging-port=9222",
+                // --disable-gpu: en una VM de CI sin GPU real, el proceso
+                // de render de WebView2 se queda colgado inicializando
+                // compositing por GPU — nunca llega a abrir el puerto de
+                // depuración remota ni a dar ningún error, simplemente no
+                // avanza. No afecta a una máquina de desarrollo normal.
+                "--remote-debugging-port=9222 --disable-gpu",
             );
         }
         eprintln!("[longbox] CDP habilitado (debug + windows)");
