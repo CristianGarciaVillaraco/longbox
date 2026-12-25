@@ -5,21 +5,33 @@ mod ports;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Trazas incondicionales (no dependen de tauri_plugin_log ni de
+    // debug_assertions) para poder ver en CI por dónde se queda parado un
+    // arranque que nunca llega a exponer CDP — sin esto, un fallo
+    // silencioso ahí no deja ningún rastro en el log del runner.
+    eprintln!("[longbox] run() arrancando");
+
     // Expone CDP en WebView2 solo en debug/Windows, para que los tests e2e
     // de Playwright puedan conectarse con chromium.connectOverCDP. No se
     // activa en builds de release.
     #[cfg(all(debug_assertions, target_os = "windows"))]
-    unsafe {
-        std::env::set_var(
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-            "--remote-debugging-port=9222",
-        );
+    {
+        unsafe {
+            std::env::set_var(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--remote-debugging-port=9222",
+            );
+        }
+        eprintln!("[longbox] CDP habilitado (debug + windows)");
     }
+    #[cfg(not(all(debug_assertions, target_os = "windows")))]
+    eprintln!("[longbox] CDP NO habilitado (no es debug+windows)");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            eprintln!("[longbox] dentro de .setup()");
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -52,6 +64,8 @@ pub fn run() {
             commands::build_pdfs_from_images,
             commands::import_dropped_paths
         ])
-        .run(tauri::generate_context!())
-        .expect("error while building tauri application");
+        .build(tauri::generate_context!())
+        .inspect(|_| eprintln!("[longbox] build() ok, entrando al bucle de eventos"))
+        .expect("error while building tauri application")
+        .run(|_, _| {});
 }

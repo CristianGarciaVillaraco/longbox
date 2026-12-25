@@ -18,9 +18,16 @@ const TRACE_PATH = path.resolve(__dirname, '../test-results/trace.zip');
 // vuelcan siempre que falla, para dejar de adivinar a ciegas.
 async function waitForCdp(child: ChildProcess, timeoutMs = 60_000): Promise<void> {
   let exited: { code: number | null; signal: NodeJS.Signals | null } | null = null;
+  let spawnError: Error | null = null;
   let output = '';
   child.on('exit', (code, signal) => {
     exited = { code, signal };
+  });
+  // Si el binario no existe o no se puede ejecutar, `spawn` no lanza de
+  // forma síncrona: emite este evento más tarde — sin escucharlo, un
+  // fallo así se queda exactamente igual de mudo que un cuelgue real.
+  child.on('error', (err) => {
+    spawnError = err;
   });
   child.stdout?.on('data', (chunk: Buffer) => {
     output += chunk.toString();
@@ -31,6 +38,9 @@ async function waitForCdp(child: ChildProcess, timeoutMs = 60_000): Promise<void
 
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (spawnError) {
+      throw new Error(`No se pudo lanzar la app: ${(spawnError as Error).message}`);
+    }
     if (exited) {
       const { code, signal } = exited as { code: number | null; signal: NodeJS.Signals | null };
       throw new Error(
