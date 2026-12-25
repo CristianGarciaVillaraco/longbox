@@ -1,0 +1,13 @@
+# Normaliza siempre a LF, sin importar si el checkout/commit lo hace un
+# git de Windows o de WSL — evita el desajuste de fin de línea que venía
+# arrastrando el repo (ficheros marcados como "modificados" sin ningún
+# cambio real de contenido).
+* text=auto eol=lf
+
+# Binarios: nunca tocar fin de línea ni intentar diff de texto.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.pdf binary
+*.zip binary
