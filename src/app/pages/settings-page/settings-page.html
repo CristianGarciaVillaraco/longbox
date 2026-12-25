@@ -30,12 +30,41 @@
 
       <section class="block">
         <h3>Biblioteca</h3>
-        <app-add-library-page></app-add-library-page>
+        <ul class="roots">
+          @for (root of roots(); track root) {
+            <li class="root-row">
+              <button type="button" class="root-scan" (click)="scanRoot(root)">
+                {{ root }}
+              </button>
+              <button
+                type="button"
+                class="root-open"
+                data-tooltip="Abrir en el explorador"
+                (click)="openRootFolder(root)"
+              >
+                <svg lucideFolderSymlink></svg>
+              </button>
+              <button type="button" class="root-remove" (click)="removeRootClick(root)">
+                <svg lucideX></svg>
+              </button>
+            </li>
+          }
+          @if (roots().length === 0) {
+            <li class="empty">Todavía no hay ninguna. Añade la primera.</li>
+          }
+        </ul>
+        <button type="button" (click)="addRootViaDialog()">
+          <svg lucidePlus></svg>
+          Añadir carpeta…
+        </button>
       </section>
 
       <section class="block">
-        <h3>Crear PDF desde imágenes</h3>
-        <app-pdf-creator-page></app-pdf-creator-page>
+        <h3>Herramientas</h3>
+        <a routerLink="/pdf-creator" class="tool-link">
+          Crear PDF desde imágenes sueltas
+          <svg lucideArrowRight></svg>
+        </a>
       </section>
 
       <section class="block about-block">

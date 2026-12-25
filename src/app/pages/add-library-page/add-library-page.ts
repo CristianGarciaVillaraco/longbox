@@ -1,6 +1,11 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { LucideChevronDown, LucideChevronUp, LucidePlus, LucideX } from '@lucide/angular';
+import { Router, RouterLink } from '@angular/router';
+import {
+  LucideArrowLeft,
+  LucideArrowRight,
+  LucideChevronDown,
+  LucideChevronUp,
+} from '@lucide/angular';
 import { LibraryService } from '../../library';
 import { ReadingDirection, SeriesDto, TitleDto } from '../../library.types';
 import { MergedTitle, mergeScannedTitles } from '../../series-progress';
@@ -22,7 +27,7 @@ function toDrafts(
 
 @Component({
   selector: 'app-add-library-page',
-  imports: [LucideX, LucidePlus, LucideChevronUp, LucideChevronDown],
+  imports: [RouterLink, LucideArrowLeft, LucideArrowRight, LucideChevronUp, LucideChevronDown],
   templateUrl: './add-library-page.html',
   styleUrl: './add-library-page.css',
 })
@@ -30,7 +35,6 @@ export class AddLibraryPage implements OnInit {
   private readonly library = inject(LibraryService);
   private readonly router = inject(Router);
 
-  protected readonly roots = signal<string[]>([]);
   protected readonly drafts = signal<DraftTitle[]>([]);
   // `Partial<...>` porque de verdad puede faltar la clave (no toda
   // serie tiene portada puesta) — con `Record<string, string>` a secas
@@ -42,6 +46,10 @@ export class AddLibraryPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly scanned = signal(false);
+  /** Las series nuevas se revisan de una en una (en vez de todas
+   *  apiladas en una sola pantalla larga) — menos abrumador con varias
+   *  series nuevas a la vez. */
+  protected readonly groupIndex = signal(0);
 
   protected readonly groups = computed<DraftGroup[]>(() => {
     const byName = new Map<string, DraftTitle[]>();
@@ -58,26 +66,18 @@ export class AddLibraryPage implements OnInit {
       }));
   });
 
-  async ngOnInit(): Promise<void> {
-    this.roots.set(await this.library.loadRoots());
+  protected readonly currentGroup = computed<DraftGroup | null>(
+    () => this.groups()[this.groupIndex()] ?? null,
+  );
 
+  protected readonly isLastGroup = computed(() => this.groupIndex() >= this.groups().length - 1);
+
+  async ngOnInit(): Promise<void> {
     const pendingPath = this.library.pendingImportPath();
     if (pendingPath) {
       this.library.pendingImportPath.set(null);
       await this.scan(pendingPath);
     }
-  }
-
-  async addRootViaDialog(): Promise<void> {
-    const path = await this.library.pickFolder();
-    if (!path) return;
-    await this.library.addRoot(path);
-    this.roots.set(await this.library.loadRoots());
-  }
-
-  async removeRootClick(path: string): Promise<void> {
-    await this.library.removeRoot(path);
-    this.roots.set(await this.library.loadRoots());
   }
 
   async scan(rootPath: string): Promise<void> {
@@ -93,8 +93,14 @@ export class AddLibraryPage implements OnInit {
       );
 
       const result = await this.library.scan(rootPath);
-      this.drafts.set(toDrafts(result, existingSeriesById, existingTitleById));
+      const merged = toDrafts(result, existingSeriesById, existingTitleById);
+      // Esta pantalla es para revisar/confirmar lo NUEVO, no para
+      // volver a listar tomos que ya están guardados tal cual (un
+      // reescaneo de una carpeta grande podía enterrar lo nuevo entre
+      // cientos de tomos ya conocidos).
+      this.drafts.set(merged.filter((d) => !existingTitleById.has(d.id)));
       this.covers.set({});
+      this.groupIndex.set(0);
       this.scanned.set(true);
     } catch (err) {
       this.error.set(String(err));
@@ -167,6 +173,20 @@ export class AddLibraryPage implements OnInit {
     const path = await this.library.pickImageFile();
     if (!path) return;
     this.covers.update((all) => ({ ...all, [seriesName]: path }));
+  }
+
+  goToPreviousGroup(): void {
+    this.groupIndex.update((i) => Math.max(0, i - 1));
+  }
+
+  /** En la última serie, "siguiente" ya es confirmar y guardar todo de
+   *  golpe (una sola llamada al final, no una por serie). */
+  async goToNextGroup(): Promise<void> {
+    if (this.isLastGroup()) {
+      await this.confirmAndSave();
+      return;
+    }
+    this.groupIndex.update((i) => i + 1);
   }
 
   async confirmAndSave(): Promise<void> {

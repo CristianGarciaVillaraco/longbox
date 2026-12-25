@@ -1,111 +1,125 @@
 <div class="add-library-page">
-  <section class="roots">
-    <h3>Carpetas configuradas</h3>
-    <ul>
-      @for (root of roots(); track root) {
-        <li class="root-row">
-          <button type="button" class="root-scan" (click)="scan(root)" [disabled]="scanning()">
-            {{ root }}
-          </button>
-          <button type="button" class="root-remove" (click)="removeRootClick(root)">
-            <svg lucideX></svg>
-          </button>
-        </li>
+  <header class="header">
+    <a routerLink="/settings" class="back-link">
+      <svg lucideArrowLeft></svg>
+      Ajustes
+    </a>
+    <h2>Añadir a la biblioteca</h2>
+  </header>
+
+  <div class="scroll-area">
+    <div class="content">
+      @if (scanning()) {
+        <p>Escaneando…</p>
       }
-      @if (roots().length === 0) {
-        <li class="empty">Todavía no hay ninguna. Añade la primera.</li>
+
+      @if (error()) {
+        <p class="error">{{ error() }}</p>
       }
-    </ul>
-    <button type="button" (click)="addRootViaDialog()">
-      <svg lucidePlus></svg>
-      Añadir carpeta…
-    </button>
-  </section>
 
-  @if (scanning()) {
-    <p>Escaneando…</p>
-  }
+      @if (!scanning() && !scanned() && !error()) {
+        <p class="hint">
+          Nada que escanear todavía. Arrastra una carpeta/zip sobre la
+          <a routerLink="/">Biblioteca</a>, o elige una carpeta configurada desde
+          <a routerLink="/settings">Ajustes</a>.
+        </p>
+      }
 
-  @if (error()) {
-    <p class="error">{{ error() }}</p>
-  }
+      @if (scanned() && groups().length === 0) {
+        <p class="hint">No hay tomos nuevos en esta carpeta.</p>
+      }
 
-  @if (scanned()) {
-    <section class="confirm">
-      <p class="hint">
-        Revisa y corrige antes de guardar: nada se persiste todavía. Reordena con las flechas,
-        renombra una serie, mueve un título suelto a otra escribiendo su nombre, edita el título
-        mostrado (el nombre de archivo original siempre se ve al lado) y añade una portada por URL o
-        eligiendo un archivo.
-      </p>
+      @if (scanned() && groups().length > 0 && currentGroup(); as group) {
+        <section class="confirm">
+          <p class="hint">
+            Revisa y corrige antes de guardar: nada se persiste todavía. Reordena con las flechas,
+            renombra una serie, mueve un título suelto a otra escribiendo su nombre, edita el título
+            mostrado (el nombre de archivo original siempre se ve al lado) y añade una portada por
+            URL o eligiendo un archivo.
+          </p>
 
-      @for (group of groups(); track group.name) {
-        <article class="group">
-          <div class="group-header">
-            <input
-              class="series-name"
-              type="text"
-              [value]="group.name"
-              (change)="renameSeries(group.name, $any($event.target).value)"
-            />
-            <div class="cover-controls">
+          <p class="step-indicator">Serie {{ groupIndex() + 1 }} de {{ groups().length }}</p>
+
+          <article class="group">
+            <div class="group-header">
               <input
+                class="series-name"
                 type="text"
-                placeholder="URL de portada"
-                [value]="covers()[group.name] ?? ''"
-                (change)="setCoverUrl(group.name, $any($event.target).value)"
+                [value]="group.name"
+                (change)="renameSeries(group.name, $any($event.target).value)"
               />
-              <button type="button" (click)="pickCoverFile(group.name)">Elegir archivo…</button>
+              <div class="cover-controls">
+                <input
+                  type="text"
+                  placeholder="URL de portada"
+                  [value]="covers()[group.name] ?? ''"
+                  (change)="setCoverUrl(group.name, $any($event.target).value)"
+                />
+                <button type="button" (click)="pickCoverFile(group.name)">Elegir archivo…</button>
+              </div>
             </div>
-          </div>
-          <ul>
-            @for (t of group.titles; track t.id; let i = $index) {
-              <li>
-                <div class="reorder">
-                  <button type="button" (click)="moveUp(group, i)" [disabled]="i === 0">
-                    <svg lucideChevronUp></svg>
-                  </button>
-                  <button
-                    type="button"
-                    (click)="moveDown(group, i)"
-                    [disabled]="i === group.titles.length - 1"
+            <ul>
+              @for (t of group.titles; track t.id; let i = $index) {
+                <li>
+                  <div class="reorder">
+                    <button type="button" (click)="moveUp(group, i)" [disabled]="i === 0">
+                      <svg lucideChevronUp></svg>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="moveDown(group, i)"
+                      [disabled]="i === group.titles.length - 1"
+                    >
+                      <svg lucideChevronDown></svg>
+                    </button>
+                  </div>
+                  <input
+                    class="display-title"
+                    type="text"
+                    [value]="t.display_title"
+                    (change)="setDisplayTitle(t.id, $any($event.target).value)"
+                  />
+                  <span class="original" [title]="t.original_filename">{{
+                    t.original_filename
+                  }}</span>
+                  <span class="format">[{{ t.file_format }}]</span>
+                  <select
+                    [value]="t.reading_direction"
+                    (change)="setReadingDirection(t.id, $any($event.target).value)"
                   >
-                    <svg lucideChevronDown></svg>
-                  </button>
-                </div>
-                <input
-                  class="display-title"
-                  type="text"
-                  [value]="t.display_title"
-                  (change)="setDisplayTitle(t.id, $any($event.target).value)"
-                />
-                <span class="original" [title]="t.original_filename">{{
-                  t.original_filename
-                }}</span>
-                <span class="format">[{{ t.file_format }}]</span>
-                <select
-                  [value]="t.reading_direction"
-                  (change)="setReadingDirection(t.id, $any($event.target).value)"
-                >
-                  <option value="ltr">izq→der (cómic)</option>
-                  <option value="rtl">der→izq (manga)</option>
-                </select>
-                <input
-                  class="move-to"
-                  type="text"
-                  placeholder="mover a serie…"
-                  [value]="t.series_name"
-                  (change)="moveTitle(t.id, $any($event.target).value)"
-                />
-              </li>
-            }
-          </ul>
-        </article>
-      }
+                    <option value="ltr">izq→der (cómic)</option>
+                    <option value="rtl">der→izq (manga)</option>
+                  </select>
+                  <input
+                    class="move-to"
+                    type="text"
+                    placeholder="mover a serie…"
+                    [value]="t.series_name"
+                    (change)="moveTitle(t.id, $any($event.target).value)"
+                  />
+                </li>
+              }
+            </ul>
+          </article>
 
-      <button type="button" (click)="confirmAndSave()" [disabled]="saving()">
-        {{ saving() ? 'Guardando…' : 'Confirmar y guardar' }}
-      </button>
-    </section>
-  }
+          <div class="step-nav">
+            <button type="button" (click)="goToPreviousGroup()" [disabled]="groupIndex() === 0">
+              <svg lucideArrowLeft></svg>
+              Anterior
+            </button>
+            <button type="button" (click)="goToNextGroup()" [disabled]="saving()">
+              @if (saving()) {
+                Guardando…
+              } @else if (isLastGroup()) {
+                Confirmar y guardar
+              } @else {
+                Siguiente
+                <svg lucideArrowRight></svg>
+              }
+            </button>
+          </div>
+        </section>
+      }
+    </div>
+  </div>
 </div>

@@ -166,7 +166,7 @@ export class LibraryPage implements OnInit, OnDestroy {
       );
       this.library.pendingImportPath.set(finalPath);
       this.importStep.set('idle');
-      await this.router.navigateByUrl('/settings');
+      await this.router.navigateByUrl('/import');
     } catch (err) {
       this.importError.set(String(err));
       this.importStep.set('idle');

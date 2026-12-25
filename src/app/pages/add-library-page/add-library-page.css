@@ -1,94 +1,73 @@
+/* Mismo patrón que series-page.css/settings-page.css: header a ancho
+   completo fuera del área de scroll, límite de ancho movido a `.content`. */
 :host {
   display: block;
+  height: 100%;
 }
 
-.roots {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1rem;
+.add-library-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
-.roots h3 {
-  margin-top: 0;
-  font-size: 0.95em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.roots ul {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 0.75rem;
-}
-
-.roots li {
-  padding: 0.3rem 0;
-}
-
-.roots li.empty {
-  color: var(--text-muted);
-}
-
-.root-row {
-  position: relative;
-}
-
-.root-scan {
-  width: 100%;
-  text-align: left;
-  padding-right: 2.8rem;
-  background: var(--surface-raised);
-  color: var(--text);
-  font-weight: 400;
-}
-
-.root-scan:hover:not(:disabled) {
-  background: var(--border);
-}
-
-.root-scan svg {
-  width: 16px;
-  height: 16px;
+.header {
   flex-shrink: 0;
-  color: var(--text-muted);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.85rem 1.5rem;
+  background: rgba(30, 29, 38, 0.97);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 12px 16px -12px rgba(0, 0, 0, 0.55);
 }
 
-.root-scan svg.spinning {
-  animation: root-scan-spin 0.9s linear infinite;
+.header h2 {
+  margin: 0;
+  line-height: 1;
 }
 
-@keyframes root-scan-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+.scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  width: 100%;
 }
 
-.root-remove {
-  position: absolute;
-  top: 50%;
-  right: 0.3rem;
-  transform: translateY(-50%);
-  width: 2.2rem;
-  height: 2.2rem;
-  padding: 0;
-  justify-content: center;
-  background: transparent;
-  color: var(--text-muted);
+.content {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.5rem;
 }
 
-.root-remove svg {
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.95em;
+  font-weight: 600;
+  color: #241a0c;
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem 0.4rem 0.7rem;
+}
+
+.back-link:hover {
+  background: var(--accent-strong);
+  color: #241a0c;
+  text-decoration: none;
+}
+
+.back-link svg {
   width: 18px;
   height: 18px;
+  transition: transform 0.15s ease;
 }
 
-.root-remove:hover {
-  color: var(--danger);
-  background: transparent;
+.back-link:hover svg {
+  transform: translateX(-3px);
 }
 
 .hint {
@@ -202,8 +181,22 @@
   width: 10rem;
 }
 
-.confirm > button {
+.step-indicator {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.step-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
   margin-top: 1.25rem;
+}
+
+.step-nav button svg {
+  width: 16px;
+  height: 16px;
 }
 
 .error {

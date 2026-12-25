@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { LucideChevronDown, LucideChevronUp } from '@lucide/angular';
+import { RouterLink } from '@angular/router';
+import { LucideArrowLeft, LucideChevronDown, LucideChevronUp } from '@lucide/angular';
 import { LibraryService } from '../../library';
 
 interface DraftPage {
@@ -15,7 +16,7 @@ interface DraftPageGroup {
 
 @Component({
   selector: 'app-pdf-creator-page',
-  imports: [LucideChevronUp, LucideChevronDown],
+  imports: [RouterLink, LucideArrowLeft, LucideChevronUp, LucideChevronDown],
   templateUrl: './pdf-creator-page.html',
   styleUrl: './pdf-creator-page.css',
 })

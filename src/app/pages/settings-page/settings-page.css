@@ -104,6 +104,91 @@
   font-size: 0.85em;
 }
 
+.roots {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+}
+
+.roots li {
+  padding: 0.3rem 0;
+}
+
+.roots li.empty {
+  color: var(--text-muted);
+}
+
+.root-row {
+  position: relative;
+}
+
+.root-scan {
+  width: 100%;
+  text-align: left;
+  padding-right: 5.2rem;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: 400;
+}
+
+.root-scan:hover {
+  background: var(--border);
+}
+
+.root-open,
+.root-remove {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.root-remove {
+  right: 2.6rem;
+}
+
+.root-open {
+  right: 0.3rem;
+}
+
+.root-open svg,
+.root-remove svg {
+  width: 18px;
+  height: 18px;
+}
+
+.root-open:hover {
+  color: var(--accent-strong);
+  background: transparent;
+}
+
+.root-remove:hover {
+  color: var(--danger);
+  background: transparent;
+}
+
+.tool-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.tool-link svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s ease;
+}
+
+.tool-link:hover svg {
+  transform: translateX(3px);
+}
+
 .about-block {
   margin-bottom: 0;
 }

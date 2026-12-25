@@ -31,6 +31,7 @@ base64 = "0.23.1"
 tauri-plugin-dialog = "2.8.4"
 printpdf = { version = "0.7", features = ["embedded_images"] }
 image = { version = "0.24", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
+tauri-plugin-opener = "2.7.3"
 
 [dev-dependencies]
 tempfile = "3.27.0"
