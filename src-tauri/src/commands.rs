@@ -4,6 +4,7 @@ use crate::adapters::archive_reader::ComicArchiveReader;
 use crate::adapters::fs_scanner::FsScanner;
 use crate::adapters::import;
 use crate::adapters::pdf_builder::ImagePdfBuilder;
+use crate::adapters::root_remap;
 use crate::adapters::sqlite_repo::SqliteRepo;
 use crate::domain::progress::Progress;
 use crate::domain::series::Series;
@@ -304,6 +305,181 @@ pub fn add_root(app: AppHandle, path: String) -> Result<(), String> {
 pub fn remove_root(app: AppHandle, path: String) -> Result<(), String> {
     let repo = SqliteRepo::new(db_path(&app)?);
     repo.remove_root(&path)
+}
+
+// --- Remapear la ruta de una carpeta raíz ---
+// El id de cada serie/tomo ES su ruta absoluta en disco (ver
+// `fs_scanner.rs`), así que mover/renombrar la carpeta de cómics rompería
+// el progreso de lectura, la portada y demás personalizaciones si solo se
+// cambia la carpeta configurada a mano. Esto reescribe en la base de
+// datos todo lo que colgaba de la ruta vieja hacia la nueva, sin tocar
+// ningún archivo real — valida todo (carpeta destino válida, sin chocar
+// con otra raíz, cada archivo afectado ya presente en la ubicación nueva,
+// ningún id nuevo coincide con contenido ya catalogado de otra raíz) antes
+// de tocar la base de datos.
+
+#[derive(Serialize)]
+pub struct RootRemapSummaryDto {
+    pub series: usize,
+    pub titles: usize,
+}
+
+fn remap_root(
+    repo: &dyn LibraryRepository,
+    old_root: &str,
+    new_root: &str,
+) -> Result<RootRemapSummaryDto, String> {
+    if old_root == new_root {
+        return Err("La nueva ruta es igual a la actual".into());
+    }
+    if !Path::new(new_root).is_dir() {
+        return Err(format!("{new_root} no es una carpeta válida"));
+    }
+
+    let roots = repo.load_roots()?;
+    if !roots.iter().any(|r| r == old_root) {
+        return Err(format!("{old_root} no es una carpeta raíz configurada"));
+    }
+    if roots.iter().any(|r| r == new_root) {
+        return Err(format!("{new_root} ya es otra carpeta raíz configurada"));
+    }
+
+    let library = repo.load_library()?;
+    let excluded = repo.load_excluded_titles()?;
+    let plan = root_remap::compute_root_remap_plan(old_root, new_root, &library, &excluded);
+
+    let missing = root_remap::missing_files(&plan);
+    if !missing.is_empty() {
+        return Err(format!(
+            "Faltan {} archivo(s) en la nueva ubicación, por ejemplo: {}",
+            missing.len(),
+            missing
+                .iter()
+                .take(5)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+
+    let collisions = root_remap::colliding_ids(&plan, &library);
+    if !collisions.is_empty() {
+        return Err(format!(
+            "La nueva ubicación choca con {} elemento(s) ya catalogados de otra carpeta raíz",
+            collisions.len()
+        ));
+    }
+
+    let summary = RootRemapSummaryDto {
+        series: plan.series.len(),
+        titles: plan.titles.len(),
+    };
+    repo.apply_root_remap(&plan)?;
+    Ok(summary)
+}
+
+#[tauri::command]
+pub fn remap_library_root(
+    app: AppHandle,
+    old_root: String,
+    new_root: String,
+) -> Result<RootRemapSummaryDto, String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    remap_root(&repo, &old_root, &new_root)
+}
+
+// --- Copia de seguridad: exportar/importar toda la biblioteca a un JSON ---
+// Pensado para no perder el progreso de lectura (series, tomos, qué se ha
+// leído, carpetas raíz, títulos borrados a propósito) si hay que
+// reinstalar o cambiar de disco — no es una forma de mover la biblioteca a
+// otro equipo, porque `file_path` es una ruta absoluta: al restaurar, los
+// cómics tienen que seguir estando en las mismas rutas para que algo
+// aparezca. Formato propio y versionado (no un volcado crudo de SQLite) a
+// propósito: así un cambio futuro en cómo organizamos/escaneamos las
+// carpetas no rompe copias de seguridad antiguas sin posibilidad de
+// migrarlas — el export queda desacoplado del esquema interno de SQLite.
+
+const LIBRARY_EXPORT_FORMAT_VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+pub struct LibraryExportDto {
+    pub format_version: u32,
+    pub roots: Vec<String>,
+    pub series: Vec<SeriesDto>,
+    pub excluded_titles: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct ImportSummaryDto {
+    pub series: usize,
+    pub titles: usize,
+    pub roots: usize,
+}
+
+fn build_library_export(repo: &dyn LibraryRepository) -> Result<LibraryExportDto, String> {
+    Ok(LibraryExportDto {
+        format_version: LIBRARY_EXPORT_FORMAT_VERSION,
+        roots: repo.load_roots()?,
+        series: library_to_series_dtos(repo.load_library()?),
+        excluded_titles: repo.load_excluded_titles()?,
+    })
+}
+
+fn apply_library_import(
+    repo: &dyn LibraryRepository,
+    export: &LibraryExportDto,
+) -> Result<ImportSummaryDto, String> {
+    if export.format_version != LIBRARY_EXPORT_FORMAT_VERSION {
+        return Err(format!(
+            "Formato de copia de seguridad no soportado (versión {}, se esperaba {LIBRARY_EXPORT_FORMAT_VERSION})",
+            export.format_version
+        ));
+    }
+
+    for root in &export.roots {
+        repo.add_root(root)?;
+    }
+
+    let mut titles_count = 0;
+    for (series, titles) in series_dtos_to_pairs(&export.series) {
+        titles_count += titles.len();
+        repo.save_series(&series, &titles)?;
+    }
+    for series_dto in &export.series {
+        for title_dto in &series_dto.titles {
+            if let Some(progress_dto) = &title_dto.progress {
+                repo.save_progress(&Progress {
+                    title_id: progress_dto.title_id.clone(),
+                    current_page: progress_dto.current_page,
+                    total_pages: progress_dto.total_pages,
+                    updated_at: String::new(),
+                })?;
+            }
+        }
+    }
+    repo.mark_titles_excluded(&export.excluded_titles)?;
+
+    Ok(ImportSummaryDto {
+        series: export.series.len(),
+        titles: titles_count,
+        roots: export.roots.len(),
+    })
+}
+
+#[tauri::command]
+pub fn export_library(app: AppHandle, path: String) -> Result<(), String> {
+    let repo = SqliteRepo::new(db_path(&app)?);
+    let export = build_library_export(&repo)?;
+    let json = serde_json::to_string_pretty(&export).map_err(|e| e.to_string())?;
+    fs::write(&path, json).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn import_library(app: AppHandle, path: String) -> Result<ImportSummaryDto, String> {
+    let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let export: LibraryExportDto = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let repo = SqliteRepo::new(db_path(&app)?);
+    apply_library_import(&repo, &export)
 }
 
 // --- Ajustes clave/valor y capturas de página ---
@@ -620,5 +796,291 @@ mod filter_excluded_tests {
         let result = filter_excluded(found, &excluded);
 
         assert!(result.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod library_export_tests {
+    use super::*;
+    use crate::adapters::sqlite_repo::SqliteRepo;
+
+    fn populated_repo() -> (tempfile::TempDir, SqliteRepo) {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+
+        repo.add_root("D:/comics").unwrap();
+
+        let series = Series {
+            id: "serie-1".to_string(),
+            name: "Vagabond".to_string(),
+            display_order: 0,
+            cover: Some("D:/comics/Vagabond/cover.jpg".to_string()),
+        };
+        let title = Title {
+            id: "tomo-1".to_string(),
+            series_id: "serie-1".to_string(),
+            file_path: "D:/comics/Vagabond/Tomo 1.pdf".to_string(),
+            file_format: FileFormat::Pdf,
+            original_filename: "Tomo 1.pdf".to_string(),
+            display_title: "Tomo 1".to_string(),
+            volume_number: Some(1),
+            reading_direction: ReadingDirection::RightToLeft,
+            position: 0,
+        };
+        repo.save_series(&series, std::slice::from_ref(&title))
+            .unwrap();
+        repo.save_progress(&Progress {
+            title_id: "tomo-1".to_string(),
+            current_page: 7,
+            total_pages: 20,
+            updated_at: String::new(),
+        })
+        .unwrap();
+        // `delete_title` sobre un id que nunca existió como fila de título
+        // simplemente lo marca excluido sin tocar nada más — es la forma
+        // más simple de dejar un id en `excluded_titles` para este test.
+        repo.delete_title("tomo-descartado").unwrap();
+
+        (dir, repo)
+    }
+
+    #[test]
+    fn export_then_import_restores_roots_series_progress_and_exclusions() {
+        let (_source_dir, source_repo) = populated_repo();
+        let export = build_library_export(&source_repo).unwrap();
+
+        let target_dir = tempfile::tempdir().unwrap();
+        let target_repo = SqliteRepo::new(target_dir.path().join("restored.sqlite3"));
+
+        let summary = apply_library_import(&target_repo, &export).unwrap();
+        assert_eq!(summary.roots, 1);
+        assert_eq!(summary.series, 1);
+        assert_eq!(summary.titles, 1);
+
+        assert_eq!(
+            target_repo.load_roots().unwrap(),
+            vec!["D:/comics".to_string()]
+        );
+
+        let library = target_repo.load_library().unwrap();
+        assert_eq!(library.len(), 1);
+        let (series, titles) = &library[0];
+        assert_eq!(series.name, "Vagabond");
+        assert_eq!(titles.len(), 1);
+        let (title, progress) = &titles[0];
+        assert_eq!(title.display_title, "Tomo 1");
+        let progress = progress.as_ref().expect("el progreso debía restaurarse");
+        assert_eq!(progress.current_page, 7);
+
+        assert_eq!(
+            target_repo.load_excluded_titles().unwrap(),
+            vec!["tomo-descartado".to_string()]
+        );
+    }
+
+    #[test]
+    fn import_rejects_an_unsupported_format_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let export = LibraryExportDto {
+            format_version: LIBRARY_EXPORT_FORMAT_VERSION + 1,
+            roots: vec![],
+            series: vec![],
+            excluded_titles: vec![],
+        };
+
+        let result = apply_library_import(&repo, &export);
+
+        assert!(result.is_err());
+    }
+}
+
+#[cfg(test)]
+mod root_remap_command_tests {
+    use super::*;
+    use crate::adapters::sqlite_repo::SqliteRepo;
+
+    /// Crea `root/Vagabond/Tomo 1.pdf` (de verdad en disco) y devuelve los
+    /// ids/rutas que usaría ese escaneo, listos para `save_series`.
+    fn seed_vagabond_on_disk(root: &std::path::Path) -> (Series, Title) {
+        let series_dir = root.join("Vagabond");
+        fs::create_dir_all(&series_dir).unwrap();
+        let file_path = series_dir.join("Tomo 1.pdf");
+        fs::write(&file_path, b"%PDF-1.4 fake").unwrap();
+
+        let series = Series {
+            id: series_dir.to_string_lossy().to_string(),
+            name: "Vagabond".to_string(),
+            display_order: 0,
+            cover: None,
+        };
+        let title = Title {
+            id: file_path.to_string_lossy().to_string(),
+            series_id: series.id.clone(),
+            file_path: file_path.to_string_lossy().to_string(),
+            file_format: FileFormat::Pdf,
+            original_filename: "Tomo 1.pdf".to_string(),
+            display_title: "Tomo 1".to_string(),
+            volume_number: Some(1),
+            reading_direction: ReadingDirection::LeftToRight,
+            position: 0,
+        };
+        (series, title)
+    }
+
+    #[test]
+    fn remap_library_root_restores_everything_when_the_new_folder_already_has_the_files() {
+        let db_dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(db_dir.path().join("library.sqlite3"));
+
+        let old_root = tempfile::tempdir().unwrap();
+        let (series, title) = seed_vagabond_on_disk(old_root.path());
+        repo.add_root(&old_root.path().to_string_lossy()).unwrap();
+        repo.save_series(&series, std::slice::from_ref(&title))
+            .unwrap();
+        repo.save_progress(&Progress {
+            title_id: title.id.clone(),
+            current_page: 5,
+            total_pages: 20,
+            updated_at: String::new(),
+        })
+        .unwrap();
+
+        // El backend exige que el archivo ya exista en la ubicación
+        // nueva — aquí simula que el usuario ya movió la carpeta de
+        // verdad en disco antes de pedir el remapeo.
+        let new_root = tempfile::tempdir().unwrap();
+        seed_vagabond_on_disk(new_root.path());
+
+        let summary = remap_root(
+            &repo,
+            &old_root.path().to_string_lossy(),
+            &new_root.path().to_string_lossy(),
+        )
+        .unwrap();
+
+        assert_eq!(summary.series, 1);
+        assert_eq!(summary.titles, 1);
+        assert_eq!(
+            repo.load_roots().unwrap(),
+            vec![new_root.path().to_string_lossy().to_string()]
+        );
+
+        let new_title_id = new_root
+            .path()
+            .join("Vagabond")
+            .join("Tomo 1.pdf")
+            .to_string_lossy()
+            .to_string();
+        let restored = repo.load_title(&new_title_id).unwrap().unwrap();
+        assert_eq!(restored.display_title, "Tomo 1");
+        assert!(repo.load_title(&title.id).unwrap().is_none());
+
+        let progress = repo.load_progress(&new_title_id).unwrap().unwrap();
+        assert_eq!(progress.current_page, 5);
+    }
+
+    #[test]
+    fn remap_library_root_does_not_touch_a_sibling_root_or_its_titles() {
+        let db_dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(db_dir.path().join("library.sqlite3"));
+
+        let moved_root = tempfile::tempdir().unwrap();
+        let (moved_series, moved_title) = seed_vagabond_on_disk(moved_root.path());
+        repo.add_root(&moved_root.path().to_string_lossy()).unwrap();
+        repo.save_series(&moved_series, std::slice::from_ref(&moved_title))
+            .unwrap();
+
+        let untouched_root = tempfile::tempdir().unwrap();
+        let (untouched_series, untouched_title) = seed_vagabond_on_disk(untouched_root.path());
+        repo.add_root(&untouched_root.path().to_string_lossy())
+            .unwrap();
+        repo.save_series(&untouched_series, std::slice::from_ref(&untouched_title))
+            .unwrap();
+
+        let new_root = tempfile::tempdir().unwrap();
+        seed_vagabond_on_disk(new_root.path());
+
+        remap_root(
+            &repo,
+            &moved_root.path().to_string_lossy(),
+            &new_root.path().to_string_lossy(),
+        )
+        .unwrap();
+
+        assert!(
+            repo.load_roots()
+                .unwrap()
+                .contains(&untouched_root.path().to_string_lossy().to_string())
+        );
+        let still_there = repo.load_title(&untouched_title.id).unwrap();
+        assert_eq!(still_there.unwrap().id, untouched_title.id);
+    }
+
+    #[test]
+    fn remap_library_root_aborts_with_zero_db_changes_when_a_file_is_missing_at_the_new_location() {
+        let db_dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(db_dir.path().join("library.sqlite3"));
+
+        let old_root = tempfile::tempdir().unwrap();
+        let (series, title) = seed_vagabond_on_disk(old_root.path());
+        repo.add_root(&old_root.path().to_string_lossy()).unwrap();
+        repo.save_series(&series, std::slice::from_ref(&title))
+            .unwrap();
+
+        // Carpeta destino real, pero SIN copiar el archivo dentro.
+        let new_root = tempfile::tempdir().unwrap();
+
+        let before_roots = repo.load_roots().unwrap();
+        let before_title = repo.load_title(&title.id).unwrap();
+
+        let result = remap_root(
+            &repo,
+            &old_root.path().to_string_lossy(),
+            &new_root.path().to_string_lossy(),
+        );
+
+        assert!(result.is_err());
+        assert_eq!(repo.load_roots().unwrap(), before_roots);
+        assert_eq!(
+            repo.load_title(&title.id).unwrap().map(|t| t.id),
+            before_title.map(|t| t.id)
+        );
+    }
+
+    #[test]
+    fn remap_library_root_rejects_a_new_path_that_collides_with_another_configured_root() {
+        let db_dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(db_dir.path().join("library.sqlite3"));
+
+        let old_root = tempfile::tempdir().unwrap();
+        repo.add_root(&old_root.path().to_string_lossy()).unwrap();
+        let other_root = tempfile::tempdir().unwrap();
+        repo.add_root(&other_root.path().to_string_lossy()).unwrap();
+
+        let result = remap_root(
+            &repo,
+            &old_root.path().to_string_lossy(),
+            &other_root.path().to_string_lossy(),
+        );
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn remap_library_root_rejects_a_new_path_that_is_not_a_directory() {
+        let db_dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(db_dir.path().join("library.sqlite3"));
+
+        let old_root = tempfile::tempdir().unwrap();
+        repo.add_root(&old_root.path().to_string_lossy()).unwrap();
+
+        let result = remap_root(
+            &repo,
+            &old_root.path().to_string_lossy(),
+            old_root.path().join("no-existe").to_string_lossy().as_ref(),
+        );
+
+        assert!(result.is_err());
     }
 }

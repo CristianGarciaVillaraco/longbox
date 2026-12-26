@@ -33,3 +33,14 @@ export interface ImportResultDto {
   destination_root: string;
   pending_image_groups: string[];
 }
+
+export interface ImportSummaryDto {
+  series: number;
+  titles: number;
+  roots: number;
+}
+
+export interface RootRemapSummaryDto {
+  series: number;
+  titles: number;
+}
