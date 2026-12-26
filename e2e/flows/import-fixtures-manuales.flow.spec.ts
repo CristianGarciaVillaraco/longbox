@@ -136,7 +136,7 @@ test('12 tomos sin padding de ceros se ordenan 1,2...10,11,12 (no alfabético)',
   await expect(app.seriesHeadingsOnLibraryPage().filter({ hasText: 'Kingdom' })).toHaveCount(1);
 });
 
-test('imágenes sueltas sin padding se empaquetan en 1 PDF, con la propia carpeta como nombre de serie', async () => {
+test('imágenes sueltas sin padding se ordenan por número de página y se pueden reordenar antes de crear el PDF', async () => {
   const destinationRoot = mkdtempSync(path.join(tmpdir(), 'longbox-e2e-dest-'));
   const app = await LibraryRobot.connect();
 
@@ -150,7 +150,20 @@ test('imágenes sueltas sin padding se empaquetan en 1 PDF, con la propia carpet
     ),
     destinationRoot,
   );
-  await app.confirmAllPendingImagePages();
+
+  expect(await app.hasPendingImageReview()).toBe(true);
+  const naturalOrder = await app.imagePageFileNames();
+  expect(naturalOrder).toEqual(Array.from({ length: 12 }, (_, i) => `pagina ${i + 1}.jpg`));
+
+  // El usuario revisa la propuesta y corrige el orden de las dos primeras
+  // páginas con las flechas, antes de confirmar y construir el PDF.
+  await app.moveImagePageDown(0);
+  await expect(async () => {
+    const reordered = await app.imagePageFileNames();
+    expect(reordered.slice(0, 2)).toEqual(['pagina 2.jpg', 'pagina 1.jpg']);
+  }).toPass({ timeout: 5_000 });
+
+  await app.confirmCurrentImagePages();
 
   // Antes del fix, el PDF generado subía un nivel y la serie quedaba
   // agrupada bajo el nombre de la carpeta de destino entera, no bajo el
