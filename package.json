@@ -1,6 +1,6 @@
 {
   "name": "longbox-ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lector de escritorio para PDF/CBR/CBZ con progreso de lectura por título",
   "license": "MIT",
   "scripts": {

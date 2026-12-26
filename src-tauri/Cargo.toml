@@ -1,6 +1,6 @@
 [package]
 name = "longbox"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lector de escritorio para PDF/CBR/CBZ con progreso de lectura por título"
 authors = ["Cristian Garcia Villaraco Aguilar"]
 license = "MIT"
