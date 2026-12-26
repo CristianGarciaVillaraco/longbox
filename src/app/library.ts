@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { ProgressDto, SeriesDto, TitleDto } from './library.types';
+import { ImportResultDto, ProgressDto, SeriesDto, TitleDto } from './library.types';
 import { mergeScannedTitles } from './series-progress';
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -26,6 +26,12 @@ export class LibraryService {
    *  caer directo en su pantalla de confirmación de siempre, sin montar
    *  una pantalla nueva solo para esto. */
   readonly pendingImportPath = signal<string | null>(null);
+
+  /** Carpetas de fotos sueltas detectadas en la última importación por
+   *  arrastrar y soltar, pendientes de que el usuario revise/reordene sus
+   *  páginas antes de empaquetarlas en PDF — `AddLibraryPage` las consume
+   *  en su `ngOnInit`, una a una, antes de caer en el escaneo normal. */
+  readonly pendingImageGroups = signal<string[]>([]);
 
   async scan(rootPath: string): Promise<SeriesDto[]> {
     return invoke<SeriesDto[]>('scan_library', { rootPath });
@@ -151,25 +157,38 @@ export class LibraryService {
     return invoke<string[]>('scan_image_folder', { folder });
   }
 
-  /** Construye un PDF por grupo en esa misma carpeta; devuelve las rutas creadas. */
+  /** Construye un PDF por grupo en esa misma carpeta; devuelve las rutas
+   *  creadas. `deleteSourceImages` borra las fotos originales de cada
+   *  grupo tras construir su PDF (usarlo en el import por arrastrar y
+   *  soltar; la herramienta "Crear PDF desde imágenes" pasa `false` para
+   *  dejarlas disponibles por si el usuario quiere revisarlas después). */
   async buildPdfsFromImages(
     folder: string,
     groups: { name: string; files: string[] }[],
     addToLibrary: boolean,
+    deleteSourceImages: boolean,
   ): Promise<string[]> {
-    return invoke<string[]>('build_pdfs_from_images', { folder, groups, addToLibrary });
+    return invoke<string[]>('build_pdfs_from_images', {
+      folder,
+      groups,
+      addToLibrary,
+      deleteSourceImages,
+    });
   }
 
-  /** Extrae zips/rar anidados sin límite, limpia sobrantes, opcionalmente
-   *  empaqueta carpetas de imágenes sueltas en PDF, y mueve el resultado a
-   *  `destinationRoot`. Devuelve esa misma ruta (ya es una carpeta raíz
-   *  válida para `scan`). */
+  /** Extrae zips/rar anidados sin límite y limpia sobrantes dentro de
+   *  `destinationRoot` (ya es una carpeta raíz válida para `scan`). Las
+   *  carpetas de imágenes sueltas que encuentre NO se empaquetan a ciegas:
+   *  si `packImagesAsPdf`, se devuelven en `pending_image_groups` para que
+   *  el usuario revise/reordene sus páginas antes de construir el PDF
+   *  (ver `scanImageFolder`/`buildPdfsFromImages`); si no, se dejan tal
+   *  cual, sueltas, para el usuario. */
   async importDroppedPaths(
     droppedPaths: string[],
     destinationRoot: string,
     packImagesAsPdf: boolean,
-  ): Promise<string> {
-    return invoke<string>('import_dropped_paths', {
+  ): Promise<ImportResultDto> {
+    return invoke<ImportResultDto>('import_dropped_paths', {
       droppedPaths,
       destinationRoot,
       packImagesAsPdf,

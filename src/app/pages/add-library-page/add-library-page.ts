@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import {
   LucideArrowLeft,
   LucideArrowRight,
@@ -15,6 +16,18 @@ type DraftTitle = MergedTitle;
 interface DraftGroup {
   name: string;
   titles: DraftTitle[];
+}
+
+interface DraftPage {
+  file_name: string;
+  position: number;
+}
+
+/** Nombre de carpeta por defecto para el PDF de un tomo de fotos — mismo
+ *  nombre que ya tenía la carpeta soltada, igual que hacía el antiguo
+ *  empaquetado automático. */
+function folderBaseName(folder: string): string {
+  return folder.split(/[/\\]/).pop() || 'Tomo 1';
 }
 
 function toDrafts(
@@ -72,11 +85,123 @@ export class AddLibraryPage implements OnInit {
 
   protected readonly isLastGroup = computed(() => this.groupIndex() >= this.groups().length - 1);
 
+  /** Carpetas de fotos sueltas detectadas en la importación, pendientes
+   *  de revisar una a una ANTES de caer en el escaneo/confirmación de
+   *  series de siempre — ver `LibraryService.pendingImageGroups`. */
+  protected readonly imageFolders = signal<string[]>([]);
+  protected readonly imageFolderIndex = signal(0);
+  protected readonly imagePages = signal<DraftPage[]>([]);
+  protected readonly imageGroupName = signal('');
+  protected readonly imageScanning = signal(false);
+  protected readonly buildingImages = signal(false);
+
+  protected readonly currentImageFolder = computed<string | null>(
+    () => this.imageFolders()[this.imageFolderIndex()] ?? null,
+  );
+  protected readonly isLastImageFolder = computed(
+    () => this.imageFolderIndex() >= this.imageFolders().length - 1,
+  );
+  protected readonly sortedImagePages = computed<DraftPage[]>(() =>
+    [...this.imagePages()].sort((a, b) => a.position - b.position),
+  );
+
   async ngOnInit(): Promise<void> {
+    const imageFolders = this.library.pendingImageGroups();
+    if (imageFolders.length > 0) {
+      this.library.pendingImageGroups.set([]);
+      this.imageFolders.set(imageFolders);
+      await this.loadImageFolder(imageFolders[0]);
+      return;
+    }
+    await this.continueAfterImageReview();
+  }
+
+  private async continueAfterImageReview(): Promise<void> {
     const pendingPath = this.library.pendingImportPath();
     if (pendingPath) {
       this.library.pendingImportPath.set(null);
       await this.scan(pendingPath);
+    }
+  }
+
+  private async loadImageFolder(folder: string): Promise<void> {
+    this.imageScanning.set(true);
+    this.error.set(null);
+    try {
+      const files = await this.library.scanImageFolder(folder);
+      this.imagePages.set(files.map((file_name, index) => ({ file_name, position: index })));
+      this.imageGroupName.set(folderBaseName(folder));
+    } catch (err) {
+      this.error.set(String(err));
+    } finally {
+      this.imageScanning.set(false);
+    }
+  }
+
+  /** URL utilizable en `<img>` para una página de fotos todavía sin
+   *  empaquetar, a partir de la carpeta que se está revisando. */
+  imageSrc(fileName: string): string {
+    const folder = this.currentImageFolder();
+    if (!folder) return '';
+    return convertFileSrc(`${folder}/${fileName}`);
+  }
+
+  renameImageGroup(name: string): void {
+    this.imageGroupName.set(name.trim() || this.imageGroupName());
+  }
+
+  moveImagePageUp(index: number): void {
+    this.swapImagePositions(index, index - 1);
+  }
+
+  moveImagePageDown(index: number): void {
+    this.swapImagePositions(index, index + 1);
+  }
+
+  private swapImagePositions(a: number, b: number): void {
+    const pages = this.sortedImagePages();
+    if (a < 0 || b < 0 || a >= pages.length || b >= pages.length) return;
+    const fileA = pages[a].file_name;
+    const fileB = pages[b].file_name;
+    const posA = pages[a].position;
+    const posB = pages[b].position;
+    this.imagePages.update((all) =>
+      all.map((p) => {
+        if (p.file_name === fileA) return { ...p, position: posB };
+        if (p.file_name === fileB) return { ...p, position: posA };
+        return p;
+      }),
+    );
+  }
+
+  /** Construye el PDF de este tomo de fotos (borrando las imágenes
+   *  originales) y pasa a la siguiente carpeta pendiente, o al escaneo
+   *  final si ya era la última. */
+  async confirmImagePages(): Promise<void> {
+    const folder = this.currentImageFolder();
+    if (!folder) return;
+    this.buildingImages.set(true);
+    this.error.set(null);
+    try {
+      const files = this.sortedImagePages().map((p) => p.file_name);
+      await this.library.buildPdfsFromImages(
+        folder,
+        [{ name: this.imageGroupName(), files }],
+        false,
+        true,
+      );
+      if (this.isLastImageFolder()) {
+        this.imageFolders.set([]);
+        await this.continueAfterImageReview();
+      } else {
+        const next = this.imageFolderIndex() + 1;
+        this.imageFolderIndex.set(next);
+        await this.loadImageFolder(this.imageFolders()[next]);
+      }
+    } catch (err) {
+      this.error.set(String(err));
+    } finally {
+      this.buildingImages.set(false);
     }
   }
 

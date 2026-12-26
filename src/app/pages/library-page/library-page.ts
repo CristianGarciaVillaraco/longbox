@@ -159,12 +159,13 @@ export class LibraryPage implements OnInit, OnDestroy {
     if (!destinationRoot) return;
     this.importStep.set('importing');
     try {
-      const finalPath = await this.library.importDroppedPaths(
+      const result = await this.library.importDroppedPaths(
         this.pendingDroppedPaths,
         destinationRoot,
         packImagesAsPdf,
       );
-      this.library.pendingImportPath.set(finalPath);
+      this.library.pendingImportPath.set(result.destination_root);
+      this.library.pendingImageGroups.set(result.pending_image_groups);
       this.importStep.set('idle');
       await this.router.navigateByUrl('/import');
     } catch (err) {

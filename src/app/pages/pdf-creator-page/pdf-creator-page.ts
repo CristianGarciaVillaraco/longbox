@@ -120,7 +120,7 @@ export class PdfCreatorPage {
         name: g.name,
         files: g.pages.map((p) => p.file_name),
       }));
-      const paths = await this.library.buildPdfsFromImages(this.folder(), groups, true);
+      const paths = await this.library.buildPdfsFromImages(this.folder(), groups, true, false);
       this.createdPaths.set(paths);
       this.scanned.set(false);
       this.drafts.set([]);

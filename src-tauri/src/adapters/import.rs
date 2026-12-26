@@ -1,12 +1,12 @@
 // Importación por arrastrar y soltar: copia lo soltado a la carpeta raíz
 // elegida (lo original nunca se toca), extrae zips/rar anidados sin límite
-// de profundidad dentro de esa copia, limpia sobrantes, y opcionalmente
-// empaqueta carpetas de imágenes sueltas en PDF (reutilizando
-// `ImagePdfBuilder`). Sin puerto/adaptador propio (como
+// de profundidad dentro de esa copia, y limpia sobrantes. Las carpetas de
+// imágenes sueltas que encuentre se devuelven como pendientes de revisar
+// (ver `ImportResult`) en vez de empaquetarlas a ciegas — el empaquetado
+// en sí lo hace `ImagePdfBuilder`, desde el frontend, una vez el usuario
+// confirma el orden de página. Sin puerto/adaptador propio (como
 // `save_screenshot`/`get_setting`): es una operación concreta, no un punto
 // de extensión del dominio.
-use crate::adapters::pdf_builder::ImagePdfBuilder;
-use crate::ports::PdfBuilder;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -193,11 +193,14 @@ fn is_leaf_image_folder(dir: &Path) -> bool {
     has_image
 }
 
-/// Cada carpeta "hoja" (sin subcarpetas) que solo tenga imágenes se
-/// convierte en un único PDF hermano (mismo nombre que la carpeta) — de
-/// más profunda a menos profunda, para no invalidar el recorrido al ir
-/// vaciando carpetas.
-fn package_loose_image_folders(root: &Path) -> Result<(), String> {
+/// Cada carpeta "hoja" (sin subcarpetas) que solo tenga imágenes es un
+/// tomo candidato a empaquetar en PDF — se devuelven sus rutas sin tocar
+/// nada todavía: el frontend las enseña para revisar/reordenar las
+/// páginas antes de construir el PDF de verdad (`build_pdfs_from_images`,
+/// ya expuesto para la herramienta "Crear PDF desde imágenes"), en vez de
+/// empaquetar a ciegas con el único orden que se pudo adivinar por el
+/// nombre de archivo.
+fn find_loose_image_folders(root: &Path) -> Vec<PathBuf> {
     let mut leaf_dirs: Vec<PathBuf> = WalkDir::new(root)
         .into_iter()
         .filter_map(|e| e.ok())
@@ -205,39 +208,8 @@ fn package_loose_image_folders(root: &Path) -> Result<(), String> {
         .map(|e| e.path().to_path_buf())
         .filter(|dir| is_leaf_image_folder(dir))
         .collect();
-    leaf_dirs.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
-
-    for dir in leaf_dirs {
-        let dir_str = dir.to_str().ok_or("ruta no válida (UTF-8)")?;
-        let images = ImagePdfBuilder.list_images(dir_str)?;
-        if images.is_empty() {
-            continue;
-        }
-        let group_name = dir
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("tomo")
-            .to_string();
-        let pdf_path = ImagePdfBuilder.build_pdf(dir_str, &group_name, &images)?;
-
-        if dir.as_path() == root {
-            // La carpeta "hoja" es la propia carpeta soltada por el
-            // usuario (ej. imágenes sueltas directamente dentro, sin
-            // subcarpetas) — no hay ningún nivel por encima donde subir
-            // el PDF sin perder su nombre como serie, así que se queda
-            // dentro; solo se borran las imágenes originales, no la
-            // carpeta entera (`build_pdf` ya lo dejó en `pdf_path`,
-            // justo donde tiene que quedarse).
-            for image in &images {
-                fs::remove_file(dir.join(image)).map_err(|e| e.to_string())?;
-            }
-        } else {
-            let final_path = dir.with_extension("pdf");
-            fs::rename(&pdf_path, &final_path).map_err(|e| e.to_string())?;
-            fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
+    leaf_dirs.sort();
+    leaf_dirs
 }
 
 fn copy_recursive(from: &Path, to: &Path) -> Result<(), String> {
@@ -255,19 +227,30 @@ fn copy_recursive(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Resultado de `import_dropped_paths`: `destination_root` ya es una
+/// carpeta raíz válida para escanear; `pending_image_groups` son las
+/// carpetas de imágenes sueltas encontradas (solo si se pidió
+/// empaquetar) que todavía no se han convertido en PDF — quedan
+/// pendientes de que el frontend las revise/reordene y las construya una
+/// a una con `ImagePdfBuilder::build_pdf`.
+pub struct ImportResult {
+    pub destination_root: String,
+    pub pending_image_groups: Vec<String>,
+}
+
 /// Procesa cada ruta soltada (archivo o carpeta) y deja el resultado dentro
 /// de `destination_root`. Lo soltado por el usuario nunca se toca: siempre
-/// se copia primero, y toda la extracción/limpieza/empaquetado ocurre sobre
-/// esa copia — el zip o la carpeta originales quedan intactos donde
-/// estaban. Devuelve `destination_root` tal cual, para que el frontend lo
-/// escanee igual que cualquier otra carpeta raíz.
+/// se copia primero, y toda la extracción/limpieza ocurre sobre esa copia —
+/// el zip o la carpeta originales quedan intactos donde estaban.
 pub fn import_dropped_paths(
     dropped_paths: &[String],
     destination_root: &str,
     pack_images_as_pdf: bool,
-) -> Result<String, String> {
+) -> Result<ImportResult, String> {
     let dest_root = Path::new(destination_root);
     fs::create_dir_all(dest_root).map_err(|e| e.to_string())?;
+
+    let mut pending_image_groups = Vec::new();
 
     for dropped in dropped_paths {
         let source = Path::new(dropped);
@@ -290,11 +273,17 @@ pub fn import_dropped_paths(
         extract_nested_archives(&working_dir)?;
         clean_junk(&working_dir)?;
         if pack_images_as_pdf {
-            package_loose_image_folders(&working_dir)?;
+            pending_image_groups.extend(find_loose_image_folders(&working_dir));
         }
     }
 
-    Ok(destination_root.to_string())
+    Ok(ImportResult {
+        destination_root: destination_root.to_string(),
+        pending_image_groups: pending_image_groups
+            .into_iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect(),
+    })
 }
 
 #[cfg(test)]
@@ -357,7 +346,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(result, destination.to_str().unwrap());
+        assert_eq!(result.destination_root, destination.to_str().unwrap());
         let final_dir = destination.join("Mi serie");
         assert!(final_dir.join("Tomo 1.pdf").exists());
         assert!(
@@ -367,14 +356,18 @@ mod tests {
 
         // El zip exterior ("Tomo 2 - exterior.zip") solo envolvía un único
         // elemento (el zip interior "Tomo 2.zip"), así que esa carpeta
-        // intermedia se colapsa (ver `collapse_if_redundant`): el PDF final
-        // queda directo en la serie, no anidado en "Tomo 2 - exterior/".
-        let nested_pdf = final_dir.join("Tomo 2.pdf");
+        // intermedia se colapsa (ver `collapse_if_redundant`) y el zip
+        // interior queda directo en la serie — pero sus imágenes NO se
+        // empaquetan solas: quedan como carpeta pendiente de revisar.
+        let image_dir = final_dir.join("Tomo 2");
         assert!(
-            nested_pdf.exists(),
-            "el pdf del zip anidado no se generó donde se esperaba"
+            image_dir.join("p1.jpg").exists() && image_dir.join("p2.jpg").exists(),
+            "las imágenes del zip anidado no quedaron donde se esperaba"
         );
-        assert!(fs::read(&nested_pdf).unwrap().starts_with(b"%PDF"));
+        assert_eq!(
+            result.pending_image_groups,
+            vec![image_dir.to_str().unwrap().to_string()]
+        );
 
         // No debe quedar ningún .zip/.rar suelto en el resultado final.
         let leftover_archives = WalkDir::new(&final_dir)
@@ -431,7 +424,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(result, destination.to_str().unwrap());
+        assert_eq!(result.destination_root, destination.to_str().unwrap());
         assert!(destination.join("Tomo suelto").join("Tomo 1.pdf").exists());
         assert!(zip_path.exists(), "el zip original no debía tocarse");
     }
@@ -479,7 +472,7 @@ mod tests {
         );
 
         let destination = staging.path().join("destino");
-        import_dropped_paths(
+        let result = import_dropped_paths(
             &[outer_zip.to_str().unwrap().to_string()],
             destination.to_str().unwrap(),
             true,
@@ -488,12 +481,20 @@ mod tests {
 
         let final_dir = destination.join("Serie con varios tomos");
         assert!(
-            final_dir.join("Tomo A.pdf").exists(),
-            "falta el pdf del tomo A"
+            final_dir.join("Tomo A").join("pa1.jpg").exists(),
+            "faltan las imágenes del tomo A"
         );
         assert!(
-            final_dir.join("Tomo B.pdf").exists(),
-            "falta el pdf del tomo B"
+            final_dir.join("Tomo B").join("pb1.jpg").exists(),
+            "faltan las imágenes del tomo B"
+        );
+        // Ambos quedan como pendientes de revisar, ninguno se empaqueta solo.
+        assert_eq!(
+            result.pending_image_groups,
+            vec![
+                final_dir.join("Tomo A").to_str().unwrap().to_string(),
+                final_dir.join("Tomo B").to_str().unwrap().to_string(),
+            ]
         );
         let leftover_archives = WalkDir::new(&final_dir)
             .into_iter()
@@ -613,6 +614,9 @@ mod tests {
     /// de destino entera). El PDF debe quedarse dentro, no subir un nivel.
     #[test]
     fn packages_a_flat_dropped_image_folder_keeping_its_own_name_as_series() {
+        use crate::adapters::pdf_builder::ImagePdfBuilder;
+        use crate::ports::PdfBuilder;
+
         let staging = tempfile::tempdir().unwrap();
         let dropped = staging.path().join("Kingdom - sin empaquetar");
         fs::create_dir_all(&dropped).unwrap();
@@ -620,18 +624,114 @@ mod tests {
         write_fake_jpeg(&dropped.join("p2.jpg"), 10, 10);
 
         let destination = staging.path().join("destino");
-        import_dropped_paths(
+        let result = import_dropped_paths(
             &[dropped.to_str().unwrap().to_string()],
             destination.to_str().unwrap(),
             true,
         )
         .unwrap();
 
-        let result = FsScanner.scan(destination.to_str().unwrap()).unwrap();
+        // La propia carpeta soltada es la carpeta "hoja" de imágenes (no
+        // hay ningún nivel por encima donde perder su nombre) — queda
+        // pendiente de revisar, no se empaqueta sola.
+        let group_dir = destination.join("Kingdom - sin empaquetar");
+        assert_eq!(
+            result.pending_image_groups,
+            vec![group_dir.to_str().unwrap().to_string()]
+        );
 
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0].0.name, "Kingdom - sin empaquetar");
-        assert_eq!(result[0].1.len(), 1);
+        // Simula lo que hace el frontend tras revisar/reordenar: construir
+        // el PDF con el nombre de la propia carpeta.
+        let images = ImagePdfBuilder
+            .list_images(group_dir.to_str().unwrap())
+            .unwrap();
+        ImagePdfBuilder
+            .build_pdf(
+                group_dir.to_str().unwrap(),
+                "Kingdom - sin empaquetar",
+                &images,
+            )
+            .unwrap();
+        for image in &images {
+            fs::remove_file(group_dir.join(image)).unwrap();
+        }
+
+        let scanned = FsScanner.scan(destination.to_str().unwrap()).unwrap();
+
+        assert_eq!(scanned.len(), 1);
+        assert_eq!(scanned[0].0.name, "Kingdom - sin empaquetar");
+        assert_eq!(scanned[0].1.len(), 1);
+    }
+
+    /// Caso real de `e2e/fixtures/.../03-carpeta-de-carpetas-con-zip`: una
+    /// serie con sus tomos en subcarpetas propias, donde algunos zips son
+    /// formatos finales (colapsan solos) y OTRO trae solo fotos sueltas
+    /// (queda pendiente de revisar, anidado un nivel más porque el zip no
+    /// colapsa con varias entradas dentro). Tras construir su PDF y borrar
+    /// las fotos — lo que hace el frontend una vez se confirma el orden —
+    /// ese tomo también debe agruparse bajo la serie, no quedarse suelto
+    /// bajo el nombre de su subcarpeta intermedia.
+    #[test]
+    fn mixed_per_tomo_subfolders_with_one_image_zip_group_under_the_same_series() {
+        use crate::adapters::pdf_builder::ImagePdfBuilder;
+        use crate::ports::PdfBuilder;
+
+        let staging = tempfile::tempdir().unwrap();
+        let dropped = staging.path().join("Vagabond");
+        let tomo1 = dropped.join("Tomo 1");
+        fs::create_dir_all(&tomo1).unwrap();
+        write_zip(
+            &tomo1.join("Tomo 1.zip"),
+            &[("Tomo 1.pdf", b"%PDF-1.4 fake")],
+        );
+
+        let tomo2 = dropped.join("Tomo 2");
+        fs::create_dir_all(&tomo2).unwrap();
+        write_zip(
+            &tomo2.join("Tomo 2.zip"),
+            &[("Tomo 2.cbz", b"PK\x03\x04fake")],
+        );
+
+        let tomo3 = dropped.join("Tomo 3");
+        fs::create_dir_all(&tomo3).unwrap();
+        let real_jpeg_path = staging.path().join("real.jpg");
+        write_fake_jpeg(&real_jpeg_path, 10, 10);
+        let real_jpeg_bytes = fs::read(&real_jpeg_path).unwrap();
+        write_zip(
+            &tomo3.join("Tomo 3.zip"),
+            &[
+                ("p1.jpg", real_jpeg_bytes.as_slice()),
+                ("p2.jpg", real_jpeg_bytes.as_slice()),
+                ("p3.jpg", real_jpeg_bytes.as_slice()),
+            ],
+        );
+
+        let destination = staging.path().join("destino");
+        let result = import_dropped_paths(
+            &[dropped.to_str().unwrap().to_string()],
+            destination.to_str().unwrap(),
+            true,
+        )
+        .unwrap();
+
+        assert_eq!(result.pending_image_groups.len(), 1);
+        for group_path in &result.pending_image_groups {
+            let group_dir = Path::new(group_path);
+            let name = group_dir.file_name().unwrap().to_str().unwrap().to_string();
+            let images = ImagePdfBuilder.list_images(group_path).unwrap();
+            ImagePdfBuilder
+                .build_pdf(group_path, &name, &images)
+                .unwrap();
+            for image in &images {
+                fs::remove_file(group_dir.join(image)).unwrap();
+            }
+        }
+
+        let scanned = FsScanner.scan(destination.to_str().unwrap()).unwrap();
+
+        assert_eq!(scanned.len(), 1, "debía agruparse en una única serie");
+        assert_eq!(scanned[0].0.name, "Vagabond");
+        assert_eq!(scanned[0].1.len(), 3);
     }
 
     fn png_bytes() -> Vec<u8> {
@@ -729,6 +829,9 @@ mod tests {
     /// un único tomo dentro, sin zips sobrantes.
     #[test]
     fn scans_correctly_across_nesting_depths_and_leaf_formats() {
+        use crate::adapters::pdf_builder::ImagePdfBuilder;
+        use crate::ports::PdfBuilder;
+
         let leaves = [
             Leaf::FinalFile("pdf"),
             Leaf::FinalFile("cbz"),
@@ -746,12 +849,40 @@ mod tests {
                 place_leaf(&dropped, depth, leaf);
 
                 let destination = staging.path().join("destino");
-                import_dropped_paths(
+                let import_result = import_dropped_paths(
                     &[dropped.to_str().unwrap().to_string()],
                     destination.to_str().unwrap(),
                     true,
                 )
                 .unwrap_or_else(|e| panic!("depth={depth}: import falló: {e}"));
+
+                // Los tomos de fotos quedan pendientes de revisar, no se
+                // empaquetan solos — simula aquí lo que haría el frontend
+                // tras confirmar el orden, para poder seguir comprobando
+                // el escaneo final igual que con los formatos finales.
+                if matches!(leaf, Leaf::Images(_)) {
+                    assert_eq!(
+                        import_result.pending_image_groups.len(),
+                        1,
+                        "depth={depth}: debía detectarse exactamente un grupo de fotos sueltas"
+                    );
+                    let group_dir = Path::new(&import_result.pending_image_groups[0]);
+                    let group_name = group_dir.file_name().unwrap().to_str().unwrap().to_string();
+                    let images = ImagePdfBuilder
+                        .list_images(group_dir.to_str().unwrap())
+                        .unwrap();
+                    ImagePdfBuilder
+                        .build_pdf(group_dir.to_str().unwrap(), &group_name, &images)
+                        .unwrap();
+                    for image in &images {
+                        fs::remove_file(group_dir.join(image)).unwrap();
+                    }
+                } else {
+                    assert!(
+                        import_result.pending_image_groups.is_empty(),
+                        "depth={depth}: un formato final no debía detectarse como pendiente"
+                    );
+                }
 
                 let result = FsScanner
                     .scan(destination.to_str().unwrap())

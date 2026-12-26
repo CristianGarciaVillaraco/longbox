@@ -28,3 +28,8 @@ export interface SeriesDto {
   cover?: string;
   titles: TitleDto[];
 }
+
+export interface ImportResultDto {
+  destination_root: string;
+  pending_image_groups: string[];
+}

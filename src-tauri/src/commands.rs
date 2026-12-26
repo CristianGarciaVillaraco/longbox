@@ -13,7 +13,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -462,19 +462,30 @@ pub fn scan_image_folder(folder: String) -> Result<Vec<String>, String> {
 }
 
 /// Construye un PDF por grupo (tomo) en la misma carpeta de origen. Si
-/// `add_to_library` es true, además escanea esa carpeta y la guarda,
-/// para que los PDF recién creados aparezcan ya en la biblioteca.
+/// `add_to_library` es true, además escanea esa carpeta y la guarda, para
+/// que los PDF recién creados aparezcan ya en la biblioteca. Si
+/// `delete_source_images` es true, borra las imágenes originales de cada
+/// grupo una vez construido su PDF (lo usa el import por arrastrar y
+/// soltar, para no dejar las fotos sueltas duplicadas junto al PDF; la
+/// herramienta "Crear PDF desde imágenes" las deja tal cual, por si el
+/// usuario quiere revisarlas después).
 #[tauri::command]
 pub fn build_pdfs_from_images(
     app: AppHandle,
     folder: String,
     groups: Vec<PdfGroupDto>,
     add_to_library: bool,
+    delete_source_images: bool,
 ) -> Result<Vec<String>, String> {
     let mut paths = Vec::with_capacity(groups.len());
     for group in &groups {
         let path = ImagePdfBuilder.build_pdf(&folder, &group.name, &group.files)?;
         paths.push(path);
+        if delete_source_images {
+            for file in &group.files {
+                fs::remove_file(Path::new(&folder).join(file)).map_err(|e| e.to_string())?;
+            }
+        }
     }
 
     if add_to_library {
@@ -490,17 +501,30 @@ pub fn build_pdfs_from_images(
 
 // --- Importar por arrastrar y soltar (carpeta/zip, posiblemente anidado) ---
 
-/// Extrae zips/rar anidados sin límite, limpia sobrantes, opcionalmente
-/// empaqueta carpetas de imágenes sueltas en PDF, y mueve el resultado a
-/// `destination_root`. Devuelve esa misma ruta para que el frontend la
-/// escanee con `scan_library`, igual que cualquier otra carpeta raíz.
+#[derive(Serialize)]
+pub struct ImportResultDto {
+    pub destination_root: String,
+    pub pending_image_groups: Vec<String>,
+}
+
+/// Extrae zips/rar anidados sin límite, limpia sobrantes, y mueve el
+/// resultado a `destination_root` (para escanearla con `scan_library`,
+/// igual que cualquier otra carpeta raíz). Si se pidió empaquetar
+/// imágenes en PDF, `pending_image_groups` trae las carpetas de fotos
+/// sueltas encontradas — el frontend las enseña para revisar/reordenar
+/// antes de construir cada PDF con `build_pdfs_from_images`.
 #[tauri::command]
 pub fn import_dropped_paths(
     dropped_paths: Vec<String>,
     destination_root: String,
     pack_images_as_pdf: bool,
-) -> Result<String, String> {
-    import::import_dropped_paths(&dropped_paths, &destination_root, pack_images_as_pdf)
+) -> Result<ImportResultDto, String> {
+    let result =
+        import::import_dropped_paths(&dropped_paths, &destination_root, pack_images_as_pdf)?;
+    Ok(ImportResultDto {
+        destination_root: result.destination_root,
+        pending_image_groups: result.pending_image_groups,
+    })
 }
 
 #[cfg(test)]

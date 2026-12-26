@@ -86,6 +86,9 @@ test('carpeta de carpetas con zip (formatos mixtos pdf/cbz/fotos) cae como UNA s
     path.join(FIXTURES, '03-carpeta-de-carpetas-con-zip', 'Vagabond'),
     destinationRoot,
   );
+  // Uno de los 3 tomos es solo fotos sueltas: queda pendiente de revisar
+  // antes de caer en la confirmación de series de siempre.
+  await app.confirmAllPendingImagePages();
 
   // Antes del fix esto caía como 3 series separadas ("Tomo 1", "Tomo 2",
   // "Tomo 3") en vez de una sola "Vagabond" con sus 3 tomos.
@@ -105,6 +108,7 @@ test('el mismo caso envuelto en un zip exterior (se arrastra el .zip, no una car
     path.join(FIXTURES, '04-zip-de-todo-lo-anterior', 'Vagabond.zip'),
     destinationRoot,
   );
+  await app.confirmAllPendingImagePages();
 
   await expect(app.seriesNameInputs()).toHaveValue('Vagabond');
   await expect(app.titleRows()).toHaveCount(3);
@@ -146,6 +150,7 @@ test('imágenes sueltas sin padding se empaquetan en 1 PDF, con la propia carpet
     ),
     destinationRoot,
   );
+  await app.confirmAllPendingImagePages();
 
   // Antes del fix, el PDF generado subía un nivel y la serie quedaba
   // agrupada bajo el nombre de la carpeta de destino entera, no bajo el

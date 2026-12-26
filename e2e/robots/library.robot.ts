@@ -1,4 +1,4 @@
-import { chromium, type Page } from '@playwright/test';
+import { chromium, expect, type Page } from '@playwright/test';
 
 interface TauriBridge {
   invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown>;
@@ -140,6 +140,52 @@ export class LibraryRobot {
 
   async clickPackAsPdf(): Promise<void> {
     await this.page.getByRole('button', { name: /Empaquetar en PDF/ }).click();
+  }
+
+  /**
+   * Las carpetas de fotos sueltas detectadas en el import ya no se
+   * empaquetan solas: antes de caer en la confirmación de series de
+   * siempre, hay que revisar/confirmar cada una (ver `.image-pages` en
+   * `AddLibraryPage`). Acepta el orden natural propuesto sin reordenar —
+   * eso ya lo cubre el test unitario de Rust — y avanza tomo a tomo hasta
+   * que no quede ninguno pendiente.
+   */
+  async confirmAllPendingImagePages(): Promise<void> {
+    const section = this.page.locator('.image-pages');
+    const anyConfirmGroup = this.page.locator('.confirm .group');
+    const stepIndicator = this.page.locator('.step-indicator');
+    for (let i = 0; i < 10; i++) {
+      // Tras el click de "Empaquetar en PDF" la navegación a `/import` y
+      // el primer escaneo son async — el DOM puede seguir en la pantalla
+      // anterior un instante. Esperar a que asiente ALGO (la revisión de
+      // fotos, o directamente la confirmación de series si no hay nada
+      // pendiente) antes de decidir si hay un tomo de fotos que revisar;
+      // sin esto, comprobar la visibilidad una sola vez puede pillar el
+      // DOM a medio navegar y devolver "no hay nada que confirmar" en
+      // falso.
+      await expect(async () => {
+        const visible =
+          (await section.isVisible().catch(() => false)) ||
+          (await anyConfirmGroup.isVisible().catch(() => false));
+        expect(visible).toBe(true);
+      }).toPass({ timeout: 15_000 });
+
+      if (!(await section.isVisible().catch(() => false))) return;
+
+      const before = await stepIndicator.textContent().catch(() => null);
+      await this.page.getByRole('button', { name: /Convertir a PDF/ }).click();
+      // Construir el PDF + borrar las fotos originales + (si era el
+      // último tomo) escanear la carpeta entera es async — esperar a que
+      // de verdad cambie el estado (desaparece la revisión, o pasa al
+      // siguiente tomo) en vez de un simple "ya no está deshabilitado",
+      // que puede dar falso positivo a mitad de la operación.
+      await expect(async () => {
+        const stillVisible = await section.isVisible().catch(() => false);
+        if (!stillVisible) return;
+        const after = await stepIndicator.textContent().catch(() => null);
+        expect(after).not.toBe(before);
+      }).toPass({ timeout: 15_000 });
+    }
   }
 
   /** Captura suelta y fácil de abrir (a diferencia de la traza combinada

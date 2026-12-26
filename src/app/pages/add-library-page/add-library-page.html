@@ -9,7 +9,7 @@
 
   <div class="scroll-area">
     <div class="content">
-      @if (scanning()) {
+      @if (scanning() || imageScanning()) {
         <p>Escaneando…</p>
       }
 
@@ -17,7 +17,67 @@
         <p class="error">{{ error() }}</p>
       }
 
-      @if (!scanning() && !scanned() && !error()) {
+      @if (currentImageFolder()) {
+        <section class="confirm">
+          <p class="hint">
+            Fotos sueltas detectadas en esta carpeta. Revisa el orden de las páginas (se ordenan por
+            el número en su nombre) y corrígelo con las flechas si hace falta antes de convertirlas
+            en PDF — las fotos originales se borran al terminar, solo queda el PDF.
+          </p>
+
+          <p class="step-indicator">
+            Tomo de fotos {{ imageFolderIndex() + 1 }} de {{ imageFolders().length }}
+          </p>
+
+          <article class="group">
+            <div class="group-header">
+              <input
+                class="series-name"
+                type="text"
+                [value]="imageGroupName()"
+                (change)="renameImageGroup($any($event.target).value)"
+              />
+              <span class="count">{{ sortedImagePages().length }} páginas</span>
+            </div>
+            <ul class="image-pages">
+              @for (p of sortedImagePages(); track p.file_name; let i = $index) {
+                <li>
+                  <div class="reorder">
+                    <button type="button" (click)="moveImagePageUp(i)" [disabled]="i === 0">
+                      <svg lucideChevronUp></svg>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="moveImagePageDown(i)"
+                      [disabled]="i === sortedImagePages().length - 1"
+                    >
+                      <svg lucideChevronDown></svg>
+                    </button>
+                  </div>
+                  <img class="thumb" [src]="imageSrc(p.file_name)" [alt]="p.file_name" />
+                  <span class="original" [title]="p.file_name">{{ p.file_name }}</span>
+                </li>
+              }
+            </ul>
+          </article>
+
+          <div class="step-nav">
+            <span></span>
+            <button type="button" (click)="confirmImagePages()" [disabled]="buildingImages()">
+              @if (buildingImages()) {
+                Convirtiendo…
+              } @else if (isLastImageFolder()) {
+                Convertir a PDF y continuar
+              } @else {
+                Convertir a PDF y siguiente tomo
+                <svg lucideArrowRight></svg>
+              }
+            </button>
+          </div>
+        </section>
+      }
+
+      @if (!scanning() && !imageScanning() && !scanned() && !error() && !currentImageFolder()) {
         <p class="hint">
           Nada que escanear todavía. Arrastra una carpeta/zip sobre la
           <a routerLink="/">Biblioteca</a>, o elige una carpeta configurada desde

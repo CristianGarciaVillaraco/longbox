@@ -202,3 +202,21 @@
 .error {
   color: var(--danger);
 }
+
+.count {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.image-pages .thumb {
+  width: 3.5rem;
+  height: 3.5rem;
+  object-fit: cover;
+  border-radius: calc(var(--radius) / 2);
+  background: var(--surface-raised);
+  flex-shrink: 0;
+}
+
+.image-pages .original {
+  max-width: none;
+}
