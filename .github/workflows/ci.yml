@@ -53,6 +53,15 @@ jobs:
     name: E2E (Windows, ventana real + WebView2)
     runs-on: windows-latest
     needs: [frontend, rust]
+    # No bloqueante: en el runner de GitHub Actions, WebView2 nunca llega a
+    # exponer el puerto de depuración remota (el proceso arranca bien,
+    # entra al bucle de eventos, y ahí se queda — sin ningún error Rust
+    # visible). Probado con más timeout, con GPU desactivada y con el
+    # runtime de WebView2 confirmado instalado; sigue sin funcionar. El
+    # e2e real sigue siendo correr `npm run test:e2e` en local antes de
+    # subir — esto se deja corriendo (por si algún día el runner cambia y
+    # empieza a pasar) pero sin tirar abajo el resto del pipeline.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
