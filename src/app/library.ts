@@ -93,8 +93,14 @@ export class LibraryService {
     return invoke<string>('read_page', { filePath, pageName });
   }
 
-  async saveProgress(progress: ProgressDto): Promise<void> {
-    await invoke('save_progress', { progress });
+  /** `allowRegress` false protege el guardado automático al abrir un tomo
+   *  (puede caer en la página 1/última por cruzar un límite entre tomos,
+   *  y eso no debe borrar progreso real ya alcanzado); `true` lo usa el
+   *  lector al pasar página de verdad, incluso hacia atrás — retroceder a
+   *  propósito es una posición válida que sí debe quedar como punto de
+   *  retomada. */
+  async saveProgress(progress: ProgressDto, allowRegress: boolean): Promise<void> {
+    await invoke('save_progress', { progress, allowRegress });
   }
 
   async loadProgress(titleId: string): Promise<ProgressDto | null> {

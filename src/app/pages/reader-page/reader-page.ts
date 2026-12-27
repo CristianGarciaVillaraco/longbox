@@ -232,8 +232,11 @@ export class ReaderPage implements OnInit {
       // Deja constancia de que este es el tomo/página actual aunque no se
       // pase ninguna página: si no, un salto directo entre tomos (o cruzar
       // el límite) nunca queda en el historial de progreso y "continuar
-      // leyendo" ignora por dónde se estuvo de verdad.
-      await this.persistProgress();
+      // leyendo" ignora por dónde se estuvo de verdad. `allowRegress:
+      // false` porque `startPage` puede ser la página 1 o la última por
+      // un salto de límite entre tomos, no por lectura real — no debe
+      // borrar progreso de verdad ya alcanzado en este tomo.
+      await this.persistProgress(false);
     } catch (err) {
       this.error.set(String(err));
     } finally {
@@ -415,7 +418,11 @@ export class ReaderPage implements OnInit {
     this.resetZoom();
     await this.renderPage(title, clamped);
     this.playPageTurnAnimation();
-    await this.persistProgress();
+    // Pasar página de verdad, aunque sea hacia atrás, es una posición
+    // real elegida por el usuario — a diferencia del guardado al abrir el
+    // tomo, esta sí debe quedar como punto de retomada aunque sea menor
+    // que la página más alta alcanzada antes.
+    await this.persistProgress(true);
   }
 
   /** Pequeño "pop" al pasar de página — vía Web Animations API, no CSS
@@ -500,14 +507,17 @@ export class ReaderPage implements OnInit {
     this.imageSrc.set(`data:${guessImageMime(pageName)};base64,${base64}`);
   }
 
-  private async persistProgress(): Promise<void> {
+  private async persistProgress(allowRegress: boolean): Promise<void> {
     const title = this.title();
     if (!title) return;
-    await this.library.saveProgress({
-      title_id: title.id,
-      current_page: this.currentPage(),
-      total_pages: this.totalPages(),
-    });
+    await this.library.saveProgress(
+      {
+        title_id: title.id,
+        current_page: this.currentPage(),
+        total_pages: this.totalPages(),
+      },
+      allowRegress,
+    );
   }
 
   // --- Capturar la página actual como imagen ---
