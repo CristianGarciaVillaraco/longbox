@@ -1,7 +1,7 @@
 use crate::domain::progress::Progress;
 use crate::domain::series::Series;
 use crate::domain::title::{FileFormat, ReadingDirection, Title};
-use crate::ports::{LibraryContents, LibraryRepository};
+use crate::ports::{LibraryContents, LibraryRepository, RootRemapPlan};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::PathBuf;
 
@@ -356,6 +356,75 @@ impl LibraryRepository for SqliteRepo {
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())
     }
+
+    fn mark_titles_excluded(&self, ids: &[String]) -> Result<(), String> {
+        let conn = self.connect().map_err(|e| e.to_string())?;
+        for id in ids {
+            conn.execute(
+                "INSERT OR IGNORE INTO excluded_titles (id) VALUES (?1)",
+                params![id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    fn apply_root_remap(&self, plan: &RootRemapPlan) -> Result<(), String> {
+        let mut conn = self.connect().map_err(|e| e.to_string())?;
+        // `series`/`titles` tienen claves ajenas declaradas y SQLite las
+        // aplica por defecto en este build — renombrar un id referenciado
+        // violaría la restricción a mitad de la transacción (el padre con
+        // el id viejo desaparece antes de que el hijo apunte al nuevo, o
+        // al revés). Solo se puede cambiar antes de abrir la transacción,
+        // y como esta conexión se descarta al salir de la función, no
+        // hace falta volver a activarlo.
+        conn.pragma_update(None, "foreign_keys", false)
+            .map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+
+        tx.execute(
+            "UPDATE library_roots SET path = ?2 WHERE path = ?1",
+            params![plan.old_root, plan.new_root],
+        )
+        .map_err(|e| e.to_string())?;
+
+        for s in &plan.series {
+            match &s.new_cover {
+                Some(cover) => tx.execute(
+                    "UPDATE series SET id = ?2, cover = ?3 WHERE id = ?1",
+                    params![s.old_id, s.new_id, cover],
+                ),
+                None => tx.execute(
+                    "UPDATE series SET id = ?2 WHERE id = ?1",
+                    params![s.old_id, s.new_id],
+                ),
+            }
+            .map_err(|e| e.to_string())?;
+        }
+
+        for t in &plan.titles {
+            tx.execute(
+                "UPDATE titles SET id = ?2, series_id = ?3, file_path = ?4 WHERE id = ?1",
+                params![t.old_id, t.new_id, t.new_series_id, t.new_file_path],
+            )
+            .map_err(|e| e.to_string())?;
+            tx.execute(
+                "UPDATE progress SET title_id = ?2 WHERE title_id = ?1",
+                params![t.old_id, t.new_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+
+        for (old_id, new_id) in &plan.excluded_ids {
+            tx.execute(
+                "UPDATE excluded_titles SET id = ?2 WHERE id = ?1",
+                params![old_id, new_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+
+        tx.commit().map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]
@@ -568,6 +637,71 @@ mod tests {
         assert_eq!(
             repo.load_roots().unwrap(),
             vec![r"C:\library\manga".to_string()]
+        );
+    }
+
+    #[test]
+    fn apply_root_remap_rewrites_everything_in_one_transaction() {
+        use crate::ports::{SeriesRemap, TitleRemap};
+
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+
+        repo.add_root(r"D:\comics").unwrap();
+        let (series, titles) = sample_series_and_titles();
+        repo.save_series(&series, &titles).unwrap();
+        repo.save_progress(&Progress {
+            title_id: "titulo-1".into(),
+            current_page: 3,
+            total_pages: 10,
+            updated_at: String::new(),
+        })
+        .unwrap();
+        repo.mark_titles_excluded(&["titulo-descartado".to_string()])
+            .unwrap();
+
+        let plan = RootRemapPlan {
+            old_root: r"D:\comics".to_string(),
+            new_root: r"E:\biblioteca".to_string(),
+            series: vec![SeriesRemap {
+                old_id: "serie-1".to_string(),
+                new_id: "serie-1-nueva".to_string(),
+                new_cover: None,
+            }],
+            titles: vec![TitleRemap {
+                old_id: "titulo-1".to_string(),
+                new_id: "titulo-1-nuevo".to_string(),
+                new_series_id: "serie-1-nueva".to_string(),
+                new_file_path: r"E:\biblioteca\tomo1.pdf".to_string(),
+            }],
+            excluded_ids: vec![(
+                "titulo-descartado".to_string(),
+                "titulo-descartado-nuevo".to_string(),
+            )],
+        };
+
+        repo.apply_root_remap(&plan).unwrap();
+
+        assert_eq!(
+            repo.load_roots().unwrap(),
+            vec![r"E:\biblioteca".to_string()]
+        );
+        let loaded_series = repo.load_series().unwrap();
+        assert_eq!(loaded_series.len(), 1);
+        assert_eq!(loaded_series[0].id, "serie-1-nueva");
+
+        let loaded_title = repo.load_title("titulo-1-nuevo").unwrap().unwrap();
+        assert_eq!(loaded_title.series_id, "serie-1-nueva");
+        assert_eq!(loaded_title.file_path, r"E:\biblioteca\tomo1.pdf");
+        assert!(repo.load_title("titulo-1").unwrap().is_none());
+
+        let progress = repo.load_progress("titulo-1-nuevo").unwrap().unwrap();
+        assert_eq!(progress.current_page, 3);
+        assert!(repo.load_progress("titulo-1").unwrap().is_none());
+
+        assert_eq!(
+            repo.load_excluded_titles().unwrap(),
+            vec!["titulo-descartado-nuevo".to_string()]
         );
     }
 

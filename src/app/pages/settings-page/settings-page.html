@@ -38,6 +38,15 @@
               </button>
               <button
                 type="button"
+                class="root-remap"
+                data-tooltip="Cambiar ruta…"
+                [disabled]="remappingRoot() === root"
+                (click)="remapRootClick(root)"
+              >
+                <svg lucideFolderInput></svg>
+              </button>
+              <button
+                type="button"
                 class="root-open"
                 data-tooltip="Abrir en el explorador"
                 (click)="openRootFolder(root)"
@@ -57,6 +66,35 @@
           <svg lucidePlus></svg>
           Añadir carpeta…
         </button>
+        @if (remapMessage()) {
+          <p class="saved-msg">{{ remapMessage() }}</p>
+        }
+        @if (remapError()) {
+          <p class="error">{{ remapError() }}</p>
+        }
+      </section>
+
+      <section class="block">
+        <h3>Copia de seguridad</h3>
+        <p class="hint">
+          Exporta series, tomos, progreso de lectura y carpetas configuradas a un archivo. Solo
+          sirve para restaurar si los cómics siguen en las mismas rutas (mismo disco/carpetas), no
+          para mover la biblioteca a otro equipo.
+        </p>
+        <div class="backup-actions">
+          <button type="button" (click)="exportLibraryClick()" [disabled]="exportingBackup()">
+            {{ exportingBackup() ? 'Exportando…' : 'Exportar copia de seguridad…' }}
+          </button>
+          <button type="button" (click)="importLibraryClick()" [disabled]="importingBackup()">
+            {{ importingBackup() ? 'Importando…' : 'Importar copia de seguridad…' }}
+          </button>
+        </div>
+        @if (backupMessage()) {
+          <p class="saved-msg">{{ backupMessage() }}</p>
+        }
+        @if (backupError()) {
+          <p class="error">{{ backupError() }}</p>
+        }
       </section>
 
       <section class="block">

@@ -36,6 +36,10 @@ pub trait LibraryRepository {
     /// Ids de títulos borrados explícitamente — un escaneo nunca debe
     /// volver a proponerlos, aunque el archivo siga en una carpeta raíz.
     fn load_excluded_titles(&self) -> Result<Vec<String>, String>;
+    /// Añade ids a la lista de excluidos sin tocar `titles`/`progress` —
+    /// a diferencia de `delete_title`, para cuando el id no existe todavía
+    /// como fila de título (ej. al restaurar una copia de seguridad).
+    fn mark_titles_excluded(&self, ids: &[String]) -> Result<(), String>;
     fn set_series_cover(&self, series_id: &str, cover: Option<String>) -> Result<(), String>;
     fn save_progress(&self, progress: &Progress) -> Result<(), String>;
     fn load_progress(&self, title_id: &str) -> Result<Option<Progress>, String>;
@@ -44,6 +48,44 @@ pub trait LibraryRepository {
     fn load_roots(&self) -> Result<Vec<String>, String>;
     fn add_root(&self, path: &str) -> Result<(), String>;
     fn remove_root(&self, path: &str) -> Result<(), String>;
+
+    /// Escribe el plan ya calculado y ya validado por el llamador en una
+    /// única transacción SQL. No calcula ninguna ruta, solo ejecuta los
+    /// `UPDATE` con los valores exactos del plan (ver
+    /// `adapters::root_remap::compute_root_remap_plan`).
+    fn apply_root_remap(&self, plan: &RootRemapPlan) -> Result<(), String>;
+}
+
+/// Un tomo/serie que cuelga de la carpeta raíz que se está remapeando,
+/// con su id/ruta ya recalculados bajo la carpeta nueva — nada de esto
+/// toca disco, es puro cálculo sobre strings de ruta.
+pub struct SeriesRemap {
+    pub old_id: String,
+    pub new_id: String,
+    /// `Some` solo si `cover` era una ruta local anidada bajo la raíz
+    /// vieja y hay que reescribirla; `None` = dejar `cover` tal cual (sin
+    /// portada, URL remota, o ruta local fuera de la raíz).
+    pub new_cover: Option<String>,
+}
+
+pub struct TitleRemap {
+    pub old_id: String,
+    pub new_id: String,
+    pub new_series_id: String,
+    pub new_file_path: String,
+}
+
+/// Plan completo de remapeo de una carpeta raíz: qué filas cambian y a
+/// qué valores nuevos, antes de que nada se escriba en la base de datos.
+pub struct RootRemapPlan {
+    pub old_root: String,
+    pub new_root: String,
+    pub series: Vec<SeriesRemap>,
+    pub titles: Vec<TitleRemap>,
+    /// (id_viejo, id_nuevo) de `excluded_titles` — no siempre tienen fila
+    /// en `titles` (p.ej. restaurados de una copia de seguridad), se
+    /// tratan aparte.
+    pub excluded_ids: Vec<(String, String)>,
 }
 
 /// Empaqueta una carpeta plana de imágenes sueltas (páginas escaneadas sin

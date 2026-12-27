@@ -1,7 +1,14 @@
 import { Injectable, signal } from '@angular/core';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
-import { ImportResultDto, ProgressDto, SeriesDto, TitleDto } from './library.types';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import {
+  ImportResultDto,
+  ImportSummaryDto,
+  ProgressDto,
+  RootRemapSummaryDto,
+  SeriesDto,
+  TitleDto,
+} from './library.types';
 import { mergeScannedTitles } from './series-progress';
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -111,6 +118,42 @@ export class LibraryService {
 
   async removeRoot(path: string): Promise<void> {
     await invoke('remove_root', { path });
+  }
+
+  /** Reescribe en la base de datos todo lo que colgaba de `oldRoot` para
+   *  que pase a colgar de `newRoot` (ids de serie/tomo, file_path,
+   *  progreso, exclusiones y la portada de serie si era una ruta local
+   *  anidada) — ningún archivo se toca en disco. El backend ya valida
+   *  que cada archivo afectado exista en la nueva ubicación antes de
+   *  aplicar nada; lanza si falta alguno o si `newRoot` choca con otra
+   *  raíz ya configurada. */
+  async remapRoot(oldRoot: string, newRoot: string): Promise<RootRemapSummaryDto> {
+    return invoke<RootRemapSummaryDto>('remap_library_root', { oldRoot, newRoot });
+  }
+
+  /** Vuelca series/tomos/progreso/carpetas raíz/exclusiones a un .json que
+   *  el usuario elige dónde guardar; null si cancela el diálogo. Solo sirve
+   *  para restaurar si los cómics siguen en las mismas rutas (guarda rutas
+   *  absolutas), no para mover la biblioteca a otro equipo. */
+  async exportLibrary(): Promise<string | null> {
+    const path = await save({
+      defaultPath: 'longbox-backup.json',
+      filters: [{ name: 'Copia de seguridad de Longbox', extensions: ['json'] }],
+    });
+    if (!path) return null;
+    await invoke('export_library', { path });
+    return path;
+  }
+
+  /** Restaura un .json exportado con `exportLibrary`; null si el usuario
+   *  cancela el diálogo de elegir archivo. */
+  async importLibrary(): Promise<ImportSummaryDto | null> {
+    const path = await open({
+      multiple: false,
+      filters: [{ name: 'Copia de seguridad de Longbox', extensions: ['json'] }],
+    });
+    if (typeof path !== 'string') return null;
+    return invoke<ImportSummaryDto>('import_library', { path });
   }
 
   /** Borra el tomo de verdad (fila + progreso + archivo en disco, y la

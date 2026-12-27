@@ -32,12 +32,95 @@ export class LibraryRobot {
         .__TAURI_INTERNALS__;
       await bridge.invoke('add_root', { path: p });
     }, path);
-    // Nada de page.reload(): sobre el protocolo custom de Tauri eso
-    // puede tirar abajo el target de CDP. Re-entra a Ajustes navegando
-    // dentro de la SPA para que ngOnInit vuelva a pedir las roots.
+    await this.reenterSettingsToRefreshRoots();
+  }
+
+  /**
+   * Nada de page.reload(): sobre el protocolo custom de Tauri eso puede
+   * tirar abajo el target de CDP. Re-entra a Ajustes navegando dentro de
+   * la SPA para que `ngOnInit` vuelva a pedir las roots — hace falta tras
+   * cualquier cambio hecho saltándose la UI (añadir/importar) para que la
+   * lista en pantalla deje de estar obsoleta.
+   */
+  private async reenterSettingsToRefreshRoots(): Promise<void> {
     await this.page.getByRole('link', { name: 'Volver' }).click();
     await this.page.locator('a.icon-button[routerLink="/settings"]').click();
     await this.page.locator('.roots').waitFor();
+  }
+
+  /**
+   * El diálogo nativo de "guardar archivo" tampoco lo puede manejar
+   * Playwright — igual que `addRootDirectly`, se llama al comando Tauri
+   * de verdad en vez de pasar por el diálogo.
+   */
+  async exportLibraryDirectly(path: string): Promise<void> {
+    await this.page.evaluate(async (p) => {
+      const bridge = (window as unknown as { __TAURI_INTERNALS__: TauriBridge })
+        .__TAURI_INTERNALS__;
+      await bridge.invoke('export_library', { path: p });
+    }, path);
+  }
+
+  /** Igual que `exportLibraryDirectly`, pero para el diálogo nativo de
+   *  "abrir archivo" al restaurar una copia de seguridad. */
+  async importLibraryDirectly(
+    path: string,
+  ): Promise<{ series: number; titles: number; roots: number }> {
+    const summary = await this.page.evaluate(async (p) => {
+      const bridge = (window as unknown as { __TAURI_INTERNALS__: TauriBridge })
+        .__TAURI_INTERNALS__;
+      return bridge.invoke('import_library', { path: p });
+    }, path);
+    await this.reenterSettingsToRefreshRoots();
+    return summary as { series: number; titles: number; roots: number };
+  }
+
+  /** Igual que `addRootDirectly`: sin diálogo nativo que bypasear aquí,
+   *  pero el remap entero (reescribir ids/rutas de series y tomos en la
+   *  base de datos) sí hay que invocarlo tal cual lo haría el botón de
+   *  Ajustes, para probar el comando de verdad. */
+  async remapRootDirectly(
+    oldRoot: string,
+    newRoot: string,
+  ): Promise<{ series: number; titles: number }> {
+    const summary = await this.page.evaluate(
+      async ({ oldRoot, newRoot }) => {
+        const bridge = (window as unknown as { __TAURI_INTERNALS__: TauriBridge })
+          .__TAURI_INTERNALS__;
+        return bridge.invoke('remap_library_root', { oldRoot, newRoot });
+      },
+      { oldRoot, newRoot },
+    );
+    await this.reenterSettingsToRefreshRoots();
+    return summary as { series: number; titles: number };
+  }
+
+  /** Guarda progreso de lectura sin pasar por el lector — para preparar
+   *  el estado de un test antes de ejercitar el remap de verdad. */
+  async saveProgressDirectly(
+    titleId: string,
+    currentPage: number,
+    totalPages: number,
+  ): Promise<void> {
+    await this.page.evaluate(
+      async ({ titleId, currentPage, totalPages }) => {
+        const bridge = (window as unknown as { __TAURI_INTERNALS__: TauriBridge })
+          .__TAURI_INTERNALS__;
+        await bridge.invoke('save_progress', {
+          progress: { title_id: titleId, current_page: currentPage, total_pages: totalPages },
+        });
+      },
+      { titleId, currentPage, totalPages },
+    );
+  }
+
+  async loadProgressDirectly(titleId: string): Promise<{ current_page: number } | null> {
+    const progress = await this.page.evaluate(async (id) => {
+      const bridge = (window as unknown as { __TAURI_INTERNALS__: TauriBridge })
+        .__TAURI_INTERNALS__;
+      return bridge.invoke('load_progress', { titleId: id });
+    }, titleId);
+    return progress as { current_page: number } | null;
   }
 
   async scanRoot(path: string): Promise<void> {
