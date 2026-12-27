@@ -283,15 +283,22 @@ impl LibraryRepository for SqliteRepo {
         Ok(())
     }
 
-    fn save_progress(&self, progress: &Progress) -> Result<(), String> {
+    fn save_progress(&self, progress: &Progress, allow_regress: bool) -> Result<(), String> {
         let conn = self.connect().map_err(|e| e.to_string())?;
+        let current_page_update = if allow_regress {
+            "excluded.current_page"
+        } else {
+            "MAX(current_page, excluded.current_page)"
+        };
         conn.execute(
-            "INSERT INTO progress (title_id, current_page, total_pages, updated_at)
-             VALUES (?1, ?2, ?3, datetime('now'))
-             ON CONFLICT(title_id) DO UPDATE SET
-                current_page = MAX(current_page, excluded.current_page),
-                total_pages = excluded.total_pages,
-                updated_at = excluded.updated_at",
+            &format!(
+                "INSERT INTO progress (title_id, current_page, total_pages, updated_at)
+                 VALUES (?1, ?2, ?3, datetime('now'))
+                 ON CONFLICT(title_id) DO UPDATE SET
+                    current_page = {current_page_update},
+                    total_pages = excluded.total_pages,
+                    updated_at = excluded.updated_at"
+            ),
             params![
                 progress.title_id,
                 progress.current_page,
@@ -464,24 +471,30 @@ mod tests {
 
         assert!(repo.load_progress("titulo-1").unwrap().is_none());
 
-        repo.save_progress(&Progress {
-            title_id: "titulo-1".into(),
-            current_page: 5,
-            total_pages: 42,
-            updated_at: String::new(),
-        })
+        repo.save_progress(
+            &Progress {
+                title_id: "titulo-1".into(),
+                current_page: 5,
+                total_pages: 42,
+                updated_at: String::new(),
+            },
+            true,
+        )
         .unwrap();
 
         let progress = repo.load_progress("titulo-1").unwrap().unwrap();
         assert_eq!(progress.current_page, 5);
         assert_eq!(progress.total_pages, 42);
 
-        repo.save_progress(&Progress {
-            title_id: "titulo-1".into(),
-            current_page: 6,
-            total_pages: 42,
-            updated_at: String::new(),
-        })
+        repo.save_progress(
+            &Progress {
+                title_id: "titulo-1".into(),
+                current_page: 6,
+                total_pages: 42,
+                updated_at: String::new(),
+            },
+            true,
+        )
         .unwrap();
         assert_eq!(
             repo.load_progress("titulo-1")
@@ -497,28 +510,35 @@ mod tests {
     }
 
     #[test]
-    fn saving_progress_never_regresses_the_current_page() {
+    fn saving_progress_never_regresses_the_current_page_when_regress_is_disallowed() {
         let dir = tempfile::tempdir().unwrap();
         let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
         let (series, titles) = sample_series_and_titles();
         repo.save_series(&series, &titles).unwrap();
 
-        repo.save_progress(&Progress {
-            title_id: "titulo-1".into(),
-            current_page: 40,
-            total_pages: 42,
-            updated_at: String::new(),
-        })
+        repo.save_progress(
+            &Progress {
+                title_id: "titulo-1".into(),
+                current_page: 40,
+                total_pages: 42,
+                updated_at: String::new(),
+            },
+            true,
+        )
         .unwrap();
 
         // Volver a abrir el tomo (por ejemplo, un salto que siempre empieza
-        // en la página 1) no debe borrar lo ya leído.
-        repo.save_progress(&Progress {
-            title_id: "titulo-1".into(),
-            current_page: 1,
-            total_pages: 42,
-            updated_at: String::new(),
-        })
+        // en la página 1) no debe borrar lo ya leído, si quien guarda pide
+        // explícitamente no poder retroceder.
+        repo.save_progress(
+            &Progress {
+                title_id: "titulo-1".into(),
+                current_page: 1,
+                total_pages: 42,
+                updated_at: String::new(),
+            },
+            false,
+        )
         .unwrap();
 
         assert_eq!(
@@ -527,6 +547,50 @@ mod tests {
                 .unwrap()
                 .current_page,
             40
+        );
+    }
+
+    /// El caso real que motivó separar esto: el usuario avanzó hasta la
+    /// página 40, retrocedió a propósito a releer la 4 y cerró ahí — eso
+    /// debía quedar como su punto de retomada, no la 40, pero antes de
+    /// este fix `save_progress` nunca permitía bajar, pasara lo que
+    /// pasara. Con `allow_regress = true` (como hace el lector al pasar
+    /// página de verdad) sí se permite.
+    #[test]
+    fn saving_progress_can_go_backward_when_regress_is_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepo::new(dir.path().join("library.sqlite3"));
+        let (series, titles) = sample_series_and_titles();
+        repo.save_series(&series, &titles).unwrap();
+
+        repo.save_progress(
+            &Progress {
+                title_id: "titulo-1".into(),
+                current_page: 40,
+                total_pages: 42,
+                updated_at: String::new(),
+            },
+            true,
+        )
+        .unwrap();
+
+        repo.save_progress(
+            &Progress {
+                title_id: "titulo-1".into(),
+                current_page: 4,
+                total_pages: 42,
+                updated_at: String::new(),
+            },
+            true,
+        )
+        .unwrap();
+
+        assert_eq!(
+            repo.load_progress("titulo-1")
+                .unwrap()
+                .unwrap()
+                .current_page,
+            4
         );
     }
 
@@ -588,12 +652,15 @@ mod tests {
             position: 1,
         });
         repo.save_series(&series, &titles).unwrap();
-        repo.save_progress(&Progress {
-            title_id: "titulo-1".into(),
-            current_page: 3,
-            total_pages: 10,
-            updated_at: String::new(),
-        })
+        repo.save_progress(
+            &Progress {
+                title_id: "titulo-1".into(),
+                current_page: 3,
+                total_pages: 10,
+                updated_at: String::new(),
+            },
+            true,
+        )
         .unwrap();
 
         repo.delete_title("titulo-1").unwrap();

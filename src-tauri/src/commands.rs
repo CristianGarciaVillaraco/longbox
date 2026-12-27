@@ -268,15 +268,27 @@ pub fn read_page(file_path: String, page_name: String) -> Result<String, String>
     Ok(STANDARD.encode(bytes))
 }
 
+/// `allow_regress`: ver doc de `LibraryRepository::save_progress` — el
+/// lector pasa `true` al pasar página de verdad (retroceder a propósito
+/// debe quedar guardado), y `false` solo al dejar constancia de "este es
+/// el tomo/página actual" nada más abrir, para no perder progreso real
+/// por un salto que entra por un límite (primera o última página).
 #[tauri::command]
-pub fn save_progress(app: AppHandle, progress: ProgressDto) -> Result<(), String> {
+pub fn save_progress(
+    app: AppHandle,
+    progress: ProgressDto,
+    allow_regress: bool,
+) -> Result<(), String> {
     let repo = SqliteRepo::new(db_path(&app)?);
-    repo.save_progress(&Progress {
-        title_id: progress.title_id,
-        current_page: progress.current_page,
-        total_pages: progress.total_pages,
-        updated_at: String::new(),
-    })
+    repo.save_progress(
+        &Progress {
+            title_id: progress.title_id,
+            current_page: progress.current_page,
+            total_pages: progress.total_pages,
+            updated_at: String::new(),
+        },
+        allow_regress,
+    )
 }
 
 #[tauri::command]

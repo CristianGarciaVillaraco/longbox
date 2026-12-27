@@ -37,7 +37,15 @@ pub trait LibraryRepository {
     /// volver a proponerlos, aunque el archivo siga en una carpeta raíz.
     fn load_excluded_titles(&self) -> Result<Vec<String>, String>;
     fn set_series_cover(&self, series_id: &str, cover: Option<String>) -> Result<(), String>;
-    fn save_progress(&self, progress: &Progress) -> Result<(), String>;
+    /// `allow_regress = false` nunca baja `current_page` por debajo de lo
+    /// ya guardado (para el guardado automático al abrir un tomo, que
+    /// puede caer en la página 1/última por un salto de límite entre
+    /// tomos — no debe borrar progreso real ya alcanzado). `true` fija
+    /// `current_page` al valor dado tal cual, incluso hacia atrás — para
+    /// cuando el usuario pasa página de verdad dentro del lector, donde
+    /// retroceder a propósito es una posición válida que sí debe quedar
+    /// guardada como punto de retomada.
+    fn save_progress(&self, progress: &Progress, allow_regress: bool) -> Result<(), String>;
     fn load_progress(&self, title_id: &str) -> Result<Option<Progress>, String>;
 
     /// Carpetas raíz configuradas donde el usuario guarda sus cómics/mangas.
